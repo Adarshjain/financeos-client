@@ -250,6 +250,54 @@ function RewardsEarned() {
   );
 }
 
+function RuleTracker() {
+  return (
+    <Stack>
+      <Text variant="body-strong">Dining 5%</Text>
+      <Text variant="figure">{formatMoney(42000)}</Text>
+      <Text variant="caption" tone="ink-3">{`Earned ${formatMoney(2100)}`}</Text>
+      <ProgressBar value={70} />
+      <Text variant="caption" tone="ink-3">{`${formatMoney(3500)} of ${formatMoney(5000)} cap`}</Text>
+      <Text variant="caption" tone="ink-3">{`Ends ${formatDate('2026-11-30', 'list')} · 12 days left`}</Text>
+    </Stack>
+  );
+}
+
+function MilestoneTracker() {
+  return (
+    <Stack>
+      <Text variant="body-strong">Annual spend bonus</Text>
+      <Text variant="figure">{`${formatMoney(150000)} of ${formatMoney(300000)}`}</Text>
+      <ProgressBar value={50} />
+      <Text variant="caption" tone="ink-3">{`${formatMoney(150000)} to go`}</Text>
+      <Text variant="caption" tone="ink-3">{`Ends ${formatDate('2027-03-31', 'list')} · 124 days left`}</Text>
+      <Text variant="caption" tone="ink-3">{`Pays ${formatMoney(2000)}`}</Text>
+    </Stack>
+  );
+}
+
+function CapTracker() {
+  return (
+    <Stack>
+      <Text variant="body-strong">Online shopping cap</Text>
+      <Text variant="figure">{`${formatMoney(800)} of ${formatMoney(1000)}`}</Text>
+      <ProgressBar value={80} tone="warning" />
+      <Text variant="caption" tone="ink-3">{`${formatMoney(200)} left`}</Text>
+      <Text variant="caption" tone="ink-3">Used by Online 5%, Travel 3%</Text>
+      <Text variant="caption" tone="ink-3">{`Ends ${formatDate('2026-11-30', 'list')} · 12 days left`}</Text>
+    </Stack>
+  );
+}
+
+function RewardsTotal() {
+  return (
+    <Stack>
+      <Text variant="figure">{formatMoney(12000)}</Text>
+      <StatusWords items={[{ tone: 'warning', label: '+ 5,000 points not valued' }]} />
+    </Stack>
+  );
+}
+
 function Shortcuts() {
   const labels = ['Add transaction', 'Review queue', 'Import statement', 'Upcoming'];
   return (
@@ -282,4 +330,8 @@ export const WIDGET_PREVIEWS: Readonly<Record<string, ComponentType>> = {
   emergency_fund: EmergencyFund,
   rewards_earned: RewardsEarned,
   shortcuts: Shortcuts,
+  rule_tracker: RuleTracker,
+  milestone_tracker: MilestoneTracker,
+  cap_tracker: CapTracker,
+  rewards_total: RewardsTotal,
 };

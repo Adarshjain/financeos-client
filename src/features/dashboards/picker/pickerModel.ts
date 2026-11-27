@@ -7,7 +7,7 @@ import { DASHBOARD_GRID_COLUMNS, HALF_WIDTH, newBuiltinWidth } from '@/lib/dashb
 import type { BuiltinParamResponse, BuiltinWidgetResponse } from '@/lib/dashboards.types';
 import type { ReportSummaryResponse } from '@/lib/reports.types';
 
-import { paramLabel } from '../params/paramsModel';
+import { optionLabel, paramLabel } from '../params/paramsModel';
 
 /** The width step a new built-in starts at: full when its minimum is the whole grid, a quarter when it allows one, else half (or its minimum). */
 export function newBuiltinStep(def: Pick<BuiltinWidgetResponse, 'minW'>): WidgetGridWidth {
@@ -24,6 +24,7 @@ export const REPORT_STEP: WidgetGridWidth = widgetGridWidthFromColumns(HALF_WIDT
 function paramMeta(param: BuiltinParamResponse): string | null {
   if (param.required) return `needs: ${paramLabel(param).toLowerCase()}`;
   const value = param.defaultValue;
+  if (typeof value === 'string' && (param.options?.length ?? 0) > 0) return `${paramLabel(param).toLowerCase()} = ${optionLabel(value).toLowerCase()}`;
   return typeof value === 'number' || typeof value === 'string' ? `${param.name} = ${value}` : null;
 }
 

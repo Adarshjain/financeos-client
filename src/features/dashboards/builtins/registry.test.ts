@@ -9,7 +9,7 @@ import { BUILTIN_REGISTRY, builtinHasParamsEditor, builtinParamsEditor, builtinP
 describe('the Dinero built-in registry', () => {
   it('merges both group maps, keyed by builtin key', () => {
     expect(Object.keys(BUILTIN_REGISTRY).sort()).toEqual([...Object.keys(CARDS_SPENDING_BUILTINS), ...Object.keys(INVESTMENTS_LOANS_BUILTINS)].sort());
-    expect(Object.keys(BUILTIN_REGISTRY)).toHaveLength(18);
+    expect(Object.keys(BUILTIN_REGISTRY)).toHaveLength(22);
     for (const key of Object.keys(CARDS_SPENDING_BUILTINS)) expect(BUILTIN_REGISTRY[key]).toBe(CARDS_SPENDING_BUILTINS[key]);
     for (const key of Object.keys(INVESTMENTS_LOANS_BUILTINS)) expect(BUILTIN_REGISTRY[key]).toBe(INVESTMENTS_LOANS_BUILTINS[key]);
   });

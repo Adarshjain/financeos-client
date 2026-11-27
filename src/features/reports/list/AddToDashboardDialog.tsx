@@ -5,28 +5,29 @@ import React from 'react';
 import { Dialog } from '@/components/ds/Dialog/Dialog';
 import { Select } from '@/components/ds/Select/Select';
 import { ErrorState } from '@/components/organisms/ErrorState/ErrorState';
+import type { DashboardResponse } from '@/lib/dashboards.types';
 import { useDashboards } from '@/lib/query/hooks/useDashboards';
 
-import type { ReportRow } from './reportsListModel';
-
 export interface AddToDashboardDialogProps {
-  report: ReportRow;
+  /** What is being added, as the dialog names it ("Spend by category"). */
+  name: string;
+  /** Whether a dashboard already has it: that dashboard is disabled. */
+  alreadyOn: (dashboard: DashboardResponse) => boolean;
   adding: boolean;
   onAdd: (dashboardId: string) => void;
   onClose: () => void;
 }
 
-/** Picks one of the user's dashboards to put the report on, as a new widget below the others. */
-export function AddToDashboardDialog({ report, adding, onAdd, onClose }: AddToDashboardDialogProps) {
+/** Picks one of the user's dashboards to put `name` on, as a new widget below the others. */
+export function AddToDashboardDialog({ name, alreadyOn, adding, onAdd, onClose }: AddToDashboardDialogProps) {
   const dashboards = useDashboards();
   const [chosen, setChosen] = React.useState('');
-  const already = new Set(report.dashboards.map((d) => d.id));
   return (
     <Dialog open onOpenChange={(open) => (open || adding ? undefined : onClose())}>
       <Dialog.Content
         size="sm"
         title="Add to dashboard"
-        description={`${report.name} becomes a widget at the bottom of the dashboard.`}
+        description={`${name} becomes a widget at the bottom of the dashboard.`}
         secondary={{ label: 'Cancel', onSelect: onClose, disabled: adding }}
         primary={{
           label: 'Add to dashboard',
@@ -49,7 +50,7 @@ export function AddToDashboardDialog({ report, adding, onAdd, onClose }: AddToDa
               options={(dashboards.data ?? []).map((d) => ({
                 value: d.id,
                 label: d.name,
-                disabled: already.has(d.id),
+                disabled: alreadyOn(d),
                 disabledReason: 'Already on this dashboard',
               }))}
               value={chosen}

@@ -20,6 +20,16 @@ vi.mock('@/lib/date-range', async (orig) => ({
   todayInAppZone: () => '2026-10-24',
 }));
 
+vi.mock('../AddRewardToDashboard', () => ({
+  AddRewardToDashboard: (p: { target: { kind: string; id: string; name: string }; onClose: () => void }) => (
+    <div role="dialog" data-kind={p.target.kind} data-id={p.target.id}>
+      Add {p.target.name} to a dashboard
+      <button type="button" onClick={p.onClose}>
+        Close add
+      </button>
+    </div>
+  ),
+}));
 const TODAY = '2026-10-24';
 const rule = (over: Partial<RewardRule> = {}): RewardRule =>
   ({
@@ -108,7 +118,7 @@ const openNew = () => act(() => adder!());
 const openHeaderAction = async (action: 'Test' | 'Reorder') => {
   await userEvent.setup().click(screen.getByRole('button', { name: action }));
 };
-// A row press opens a menu at the press point (Edit, Clone, End & clone, Delete).
+// A row press opens a menu at the press point (Edit, Clone, End & clone, Add to dashboard, Delete).
 const pressRow = async (name: string) => {
   fireEvent.click(screen.getByText(name, { exact: false }));
   await screen.findByRole('menuitem', { name: 'Edit' });
@@ -225,7 +235,7 @@ describe('the top bar +', () => {
 });
 
 describe('the row menu', () => {
-  it('opens exactly where the row was pressed, with Edit, Clone, End & clone and a red Delete', async () => {
+  it('opens exactly where the row was pressed, with Edit, Clone, End & clone, Add to dashboard and a red Delete', async () => {
     renderSection();
     await userEvent.setup().pointer({
       keys: '[MouseLeft]',
@@ -233,7 +243,7 @@ describe('the row menu', () => {
       coords: { clientX: 120, clientY: 340 },
     });
     await screen.findByRole('menuitem', { name: 'Edit' });
-    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Edit', 'Clone', 'End & clone', 'Delete']);
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Edit', 'Clone', 'End & clone', 'Add to dashboard', 'Delete']);
     const anchor = document.querySelector('[data-context-anchor]') as HTMLElement;
     expect([anchor.style.left, anchor.style.top]).toEqual(['120px', '340px']);
     expect(screen.queryByText('Edit rule')).not.toBeInTheDocument();
@@ -728,5 +738,17 @@ describe('Test this rule result', () => {
   it('keeps the day-of-week caveat only when the rule has days', async () => {
     await openTester();
     expect(screen.queryByText(/day-of-week conditions/)).not.toBeInTheDocument();
+  });
+
+  it('Add to dashboard in the row menu opens the dialog for that rule', async () => {
+    renderSection();
+    await pressRow('5X on dining');
+    await pickMenu('Add to dashboard');
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Add 5X on dining to a dashboard');
+    expect(dialog).toHaveAttribute('data-kind', 'rule');
+    expect(dialog).toHaveAttribute('data-id', 'r1');
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Close add' }));
+    expect(screen.queryByText(/to a dashboard/)).toBeNull();
   });
 });

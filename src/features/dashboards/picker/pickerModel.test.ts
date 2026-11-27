@@ -23,6 +23,21 @@ describe('builtinMeta', () => {
   it('starts a new built-in full when its minimum is the whole grid, a quarter when it allows one, else half', () => {
     expect([100, 25, 2, 50, 70].map((minW) => newBuiltinStep({ minW }))).toEqual(['full', 'quarter', 'quarter', 'half', 'three-quarters']);
   });
+
+  it('reads the reward trackers: what object they need, and the total\'s period in words', () => {
+    const tracker = def({ minW: 25, params: [{ name: 'ruleId', type: 'uuid', ref: 'reward_rule', required: true }] });
+    expect(builtinMeta(tracker, false)).toBe('Quarter width · needs: rule');
+    expect(builtinMeta(def({ minW: 25, params: [{ name: 'milestoneId', type: 'uuid', ref: 'reward_milestone', required: true }] }), false)).toBe('Quarter width · needs: milestone');
+    expect(builtinMeta(def({ minW: 25, params: [{ name: 'capBucketId', type: 'uuid', ref: 'reward_cap_bucket', required: true }] }), false)).toBe('Quarter width · needs: cap');
+    const total = def({
+      minW: 25,
+      params: [
+        { name: 'period', type: 'enum', required: false, options: ['this_month', 'current_fy'], defaultValue: 'current_fy' },
+        { name: 'accountId', type: 'uuid', ref: 'credit_card', required: false },
+      ],
+    });
+    expect(builtinMeta(total, false)).toBe('Quarter width · period = this financial year');
+  });
 });
 
 describe('reports and search', () => {

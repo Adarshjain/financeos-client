@@ -2,11 +2,12 @@
 
 // The dashboards feature's reads and writes the client triggers. The browser reaches the API only through these.
 
+import { builtinWidgetResponse } from '@/features/dashboards/editor/dashboardEditorModel';
 import type { saveBody } from '@/features/dashboards/editor/editorStateModel';
 import { serverApi } from '@/lib/api/server';
 import { AppError } from '@/lib/appError';
 import { reportWidgetResponse, toDashboardWidget } from '@/lib/dashboards.helpers';
-import type { DashboardResponse, WidgetParams, WidgetResponse } from '@/lib/dashboards.types';
+import type { BuiltinWidgetResponse, DashboardResponse, WidgetParams, WidgetResponse } from '@/lib/dashboards.types';
 import { createDomainAction } from '@/lib/domainApi';
 import { action } from '@/lib/observability/action';
 import type { ReportCatalog, ReportData, ReportResponse, ReportSummaryResponse } from '@/lib/reports.types';
@@ -148,6 +149,21 @@ export const addReportToDashboard = action('dashboards.dashboard.addReportToDash
     const { data: current } = await serverApi.GET('/api/v1/dashboards/{id}', { params: { path: { id: dashboardId } } });
     if (!current) throw new AppError('Dashboard not found', 'NOT_FOUND');
     const widget = reportWidgetResponse(current.widgets, report);
+    const saved = await putWidgetsOf(current, [...current.widgets, widget]);
+    return { saved, widgetId: widget.id };
+  },
+));
+
+/** Adds a built-in widget (its catalog entry looked up by key) with `params` to a dashboard, read fresh first. Returns the saved dashboard and the new widget's id. */
+export const addBuiltinToDashboard = action('dashboards.dashboard.addBuiltinToDashboard', createDomainAction(
+  { fallbackError: "Couldn't add the widget to the dashboard. Try again." },
+  async (dashboardId: string, builtinKey: string, params: WidgetParams): Promise<{ saved: DashboardResponse; widgetId: string }> => {
+    const { data: current } = await serverApi.GET('/api/v1/dashboards/{id}', { params: { path: { id: dashboardId } } });
+    if (!current) throw new AppError('Dashboard not found', 'NOT_FOUND');
+    const { data: catalog } = await serverApi.GET('/api/v1/dashboards/builtins');
+    const def = ((catalog ?? []) as BuiltinWidgetResponse[]).find((b) => b.key === builtinKey);
+    if (!def) throw new AppError('Widget not found', 'NOT_FOUND');
+    const widget = builtinWidgetResponse(current.widgets, def, params);
     const saved = await putWidgetsOf(current, [...current.widgets, widget]);
     return { saved, widgetId: widget.id };
   },

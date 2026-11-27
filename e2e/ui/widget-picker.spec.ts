@@ -10,6 +10,7 @@ import { createBankAccount, createBrokerAccount } from '../fixtures/seed/account
 import { generateIsin, resolveInstrument, trade, uniqueSeedSuffix } from '../fixtures/seed/investments';
 import { addLending, createLoan } from '../fixtures/seed/loans';
 import { seedCardBill } from '../fixtures/seed/obligations';
+import { createBucket, createMilestone, createRewardCard, createRewardRule } from '../fixtures/seed/rewards';
 import { BUILTIN_KEYS } from '../fixtures/seed/widgets';
 import { expect, test } from '../fixtures/test';
 
@@ -37,8 +38,23 @@ async function addBuiltin(page: Page, label: string): Promise<void> {
   await expect(dialog(page)).toHaveCount(0);
 }
 
-/** One of everything a built-in can need: an account, a card, a holding, a loan and a lending. */
-async function seedEverything(api: ApiClient): Promise<{ bankId: string }> {
+/** A tracker that needs one object of a reward card: pick the card, then the object, then add it. */
+async function addRewardObject(page: Page, label: string, noun: string, name: string): Promise<void> {
+  await openPicker(page);
+  await card(page, label).click();
+  const add = dialog(page).getByRole('button', { name: 'Add to board' });
+  await expect(add).toBeDisabled();
+  await dialog(page).getByRole('combobox', { name: /^Card/ }).click();
+  await page.getByRole('option', { name: 'Picker Reward Card' }).click();
+  await dialog(page).getByRole('combobox', { name: new RegExp(`^${noun}`) }).click();
+  await page.getByRole('option', { name }).click();
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(dialog(page)).toHaveCount(0);
+}
+
+/** One of everything a built-in can need: an account, a card, a holding, a loan, a lending and a reward rule, milestone and cap. */
+async function seedEverything(api: ApiClient): Promise<{ bankId: string; ruleId: string; milestoneId: string; capId: string }> {
   const bank = await createBankAccount(api, { name: 'Picker Bank', openingBalance: 25000 });
   await seedCardBill(api, { name: 'Picker Card', last4: '7701', dueInDays: 6 });
   const broker = await createBrokerAccount(api, { name: 'Picker Broker', cashBalance: 0 });
@@ -46,7 +62,11 @@ async function seedEverything(api: ApiClient): Promise<{ bankId: string }> {
   await trade(api, { brokerAccountId: broker.id, instrumentId: stock.id, type: 'buy', quantity: 2, price: 100, tradeDate: istToday(-20) });
   await createLoan(api, { name: 'Picker Loan', startDate: istToday(-40), firstEmiDate: istToday(-10) });
   await addLending(api, { newCounterpartyName: 'Picker Friend', direction: 'lent', amount: 1500, entryDate: istToday(-5) });
-  return { bankId: bank.id };
+  const reward = await createRewardCard(api, { name: 'Picker Reward Card' });
+  const rule = await createRewardRule(api, reward.account.id, { name: 'Picker rule' });
+  const milestone = await createMilestone(api, reward.account.id, { name: 'Picker milestone' });
+  const cap = await createBucket(api, reward.account.id, { name: 'Picker cap' });
+  return { bankId: bank.id, ruleId: rule.id, milestoneId: milestone.id, capId: cap.id };
 }
 
 test.describe('Add widget picker (@ui)', () => {
@@ -159,7 +179,7 @@ test.describe('Add widget picker (@ui)', () => {
   test('adds every component widget to a dashboard; each renders its own body after saving', async ({ page }) => {
     test.slow();
     test.setTimeout(180_000);
-    const { bankId } = await seedEverything(api);
+    const { bankId, ruleId, milestoneId, capId } = await seedEverything(api);
     await newDashboard(page, 'Every component');
 
     const components: Array<[string, string]> = [
@@ -173,6 +193,7 @@ test.describe('Add widget picker (@ui)', () => {
       ['lending_balances', 'Lending balances'],
       ['emergency_fund', 'Emergency fund'],
       ['shortcuts', 'Shortcuts'],
+      ['rewards_total', 'Rewards total'],
     ];
     for (const [, label] of components) {
       await addBuiltin(page, label);
@@ -190,7 +211,13 @@ test.describe('Add widget picker (@ui)', () => {
     await add.click();
     await expect(dialog(page)).toHaveCount(0);
 
-    await expect(page.getByTestId('dashboard-widget')).toHaveCount(components.length + 1);
+    // The three reward trackers each need an object: the card first, then the rule, milestone or cap.
+    await addRewardObject(page, 'Rule tracker', 'Rule', 'Picker rule');
+    await addRewardObject(page, 'Milestone tracker', 'Milestone', 'Picker milestone');
+    await addRewardObject(page, 'Cap tracker', 'Cap', 'Picker cap');
+
+    const total = components.length + 4;
+    await expect(page.getByTestId('dashboard-widget')).toHaveCount(total);
     await page.getByRole('button', { name: 'Add dashboard', exact: true }).click();
     await expect(page).toHaveURL(/\/dashboards\/(?!new)[0-9a-f-]+$/, { timeout: 30_000 });
 
@@ -205,8 +232,12 @@ test.describe('Add widget picker (@ui)', () => {
       'Emergency fund': 'emergency-fund-widget',
       Shortcuts: 'shortcuts-widget',
       Account: 'account-tile-widget',
+      'Rewards total': 'rewards-total-widget',
+      'Rule tracker': 'rule-tracker-widget',
+      'Milestone tracker': 'milestone-tracker-widget',
+      'Cap tracker': 'cap-tracker-widget',
     };
-    await expect(page.getByTestId('dashboard-widget')).toHaveCount(components.length + 1, { timeout: 45_000 });
+    await expect(page.getByTestId('dashboard-widget')).toHaveCount(total, { timeout: 45_000 });
     for (const [title, testId] of Object.entries(bodies)) {
       const body = page.getByTestId(testId);
       await body.scrollIntoViewIfNeeded();
@@ -227,8 +258,11 @@ test.describe('Add widget picker (@ui)', () => {
     await expect(tiles.getByRole('link')).toHaveText(['Needs review', 'Import', 'Upcoming']);
 
     const saved = (await api.GET('/api/v1/dashboards')).data!.find((d) => d.name === 'Every component')!;
-    expect(saved.widgets.map((w) => w.builtinKey).sort()).toEqual([...components.map(([k]) => k), 'account_tile'].sort());
+    expect(saved.widgets.map((w) => w.builtinKey).sort()).toEqual([...components.map(([k]) => k), 'account_tile', 'rule_tracker', 'milestone_tracker', 'cap_tracker'].sort());
     expect(saved.widgets.find((w) => w.builtinKey === 'account_tile')!.params).toEqual({ accountId: bankId });
+    expect(saved.widgets.find((w) => w.builtinKey === 'rule_tracker')!.params).toEqual({ ruleId });
+    expect(saved.widgets.find((w) => w.builtinKey === 'milestone_tracker')!.params).toEqual({ milestoneId });
+    expect(saved.widgets.find((w) => w.builtinKey === 'cap_tracker')!.params).toEqual({ capBucketId: capId });
     // Quarter-width tiles start at a quarter; the rest at their minimum.
     const width = (key: string) => saved.widgets.find((w) => w.builtinKey === key)!.layout.w;
     expect(width('account_tile')).toBe(25);

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +12,16 @@ const toast = vi.fn();
 vi.mock('@/components/ds/Toast/Toast', async (orig) => ({
   ...(await orig<typeof import('@/components/ds/Toast/Toast')>()),
   showToast: (...args: unknown[]) => toast(...args),
+}));
+vi.mock('../AddRewardToDashboard', () => ({
+  AddRewardToDashboard: (p: { target: { kind: string; id: string; name: string }; onClose: () => void }) => (
+    <div role="dialog" data-kind={p.target.kind} data-id={p.target.id}>
+      Add {p.target.name} to a dashboard
+      <button type="button" onClick={p.onClose}>
+        Close add
+      </button>
+    </div>
+  ),
 }));
 vi.mock('@/lib/date-range', async (orig) => ({
   ...(await orig<typeof import('@/lib/date-range')>()),
@@ -248,5 +259,33 @@ describe('MilestonesSection', () => {
     fireEvent.click(buttons[buttons.length - 1]);
     expect(remove).toHaveBeenCalledWith('m1', expect.anything());
     expect(toast).toHaveBeenCalledWith('Milestone deleted');
+  });
+
+  it('has a row menu with Add to dashboard, which opens the dialog for that milestone; the row still opens the editor', async () => {
+    render(<MilestonesSection accountId="a1" />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'More options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add to dashboard' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Add Quarterly voucher to a dashboard');
+    expect(dialog).toHaveAttribute('data-kind', 'milestone');
+    expect(dialog).toHaveAttribute('data-id', 'm1');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close add' }));
+    expect(screen.queryByText(/to a dashboard/)).toBeNull();
+    fireEvent.click(screen.getByText('Quarterly voucher'));
+    expect(await screen.findByText(/^Edit milestone/)).toBeInTheDocument();
+  });
+
+  it('Enter on the More options trigger opens its menu and not the editor; Enter on the row itself still opens it', async () => {
+    render(<MilestonesSection accountId="a1" />);
+    const user = userEvent.setup();
+    screen.getByRole('button', { name: 'More options' }).focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('menuitem', { name: 'Add to dashboard' })).toBeInTheDocument();
+    expect(screen.queryByText(/^Edit milestone/)).toBeNull();
+    await user.keyboard('{Escape}');
+    (screen.getByText('Quarterly voucher').closest('[role="button"]') as HTMLElement).focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(/^Edit milestone/)).toBeInTheDocument();
   });
 });

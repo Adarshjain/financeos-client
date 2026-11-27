@@ -45,13 +45,15 @@ export function invalidateUncategorizedQueries(qc: QueryClient): Promise<void> {
  * merged, linked/unlinked or imported; an account created, edited, closed or deleted)
  * can move beyond the transaction lists: account balances and their 30-day series
  * (`keys.accounts.all`), the emergency fund (`keys.insights.all`) and every dashboard
- * widget's data (spending calendar, net worth and other template built-ins).
+ * widget's data (spending calendar, net worth and other template built-ins), and the reward
+ * tracker widgets (their figures follow the transactions).
  */
 export function invalidateMoneyQueries(qc: QueryClient): Promise<void> {
   return Promise.all([
     qc.invalidateQueries({ queryKey: keys.accounts.all }),
     qc.invalidateQueries({ queryKey: keys.insights.all }),
     qc.invalidateQueries({ queryKey: [...keys.dashboards.all, 'widget'] }),
+    qc.invalidateQueries({ queryKey: keys.rewards.trackerAll() }),
   ]).then(() => undefined);
 }
 

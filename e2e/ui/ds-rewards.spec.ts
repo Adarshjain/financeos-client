@@ -7,6 +7,7 @@ import { loginContext } from '../fixtures/browser';
 import { istToday } from '../fixtures/dates';
 import { createBankAccount } from '../fixtures/seed/accounts';
 import { createCategory } from '../fixtures/seed/categories';
+import { createDashboard } from '../fixtures/seed/reports';
 import {
   createMilestone,
   createRewardCard,
@@ -14,6 +15,7 @@ import {
   fixedMonth,
   spend,
 } from '../fixtures/seed/rewards';
+import { builtinWidget } from '../fixtures/seed/widgets';
 import { expect, test } from '../fixtures/test';
 
 /** A toast on screen (Dinero toasts under /ds are sonner toasts). */
@@ -254,9 +256,9 @@ test.describe('/ds Rewards, desktop 1440px (@ui)', () => {
     await expect(create).toHaveCount(0);
     await expect(page.getByText('Ds Created Rule', { exact: true })).toBeVisible();
 
-    // Pressing a row opens a menu: exactly Edit, Clone, End & clone, Delete; Escape closes it.
+    // Pressing a row opens a menu: exactly Edit, Clone, End & clone, Add to dashboard, Delete; Escape closes it.
     await page.getByText('Ds Created Rule', { exact: true }).click();
-    await expect(page.getByRole('menuitem')).toHaveText(['Edit', 'Clone', 'End & clone', 'Delete']);
+    await expect(page.getByRole('menuitem')).toHaveText(['Edit', 'Clone', 'End & clone', 'Add to dashboard', 'Delete']);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menuitem')).toHaveCount(0);
 
@@ -298,6 +300,41 @@ test.describe('/ds Rewards, desktop 1440px (@ui)', () => {
     await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(toast(page, 'Rule deleted')).toBeVisible();
     await expect(page.getByText('Ds Cloned Rule', { exact: true })).toHaveCount(0);
+  });
+
+  test('rules: a milestone’s menu → Add to dashboard → pick a dashboard puts the milestone tracker on it', async ({ page }) => {
+    test.slow();
+    const api = makeApi(currentUser.cookie);
+    const { account: card } = await createRewardCard(api, { name: 'Ds Track Card', anniversaryDate: anniversary() });
+    await createRewardRule(api, card.id, { name: 'Ds Track Rule', percentRate: 1 });
+    const milestone = await createMilestone(api, card.id, { name: 'Ds Track Milestone', threshold: 20000 });
+    const board = await createDashboard(api, { name: 'Ds Track Board', isDefault: false, widgets: [builtinWidget('w1', 'shortcuts', 25)] } as never);
+
+    await page.goto(`/rewards/rules?account=${card.id}`);
+    const row = page.getByText('Ds Track Milestone', { exact: true }).locator('xpath=ancestor::*[@role="button"][1]');
+    await expect(row).toBeVisible({ timeout: 45_000 });
+    await row.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('menuitem', { name: 'Add to dashboard', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add to dashboard' });
+    await expect(dialog).toBeVisible();
+    // The row's own click (edit) does not fire for a menu item.
+    await expect(page.getByRole('dialog', { name: /Edit milestone/ })).toHaveCount(0);
+    await expect(dialog).toContainText('Ds Track Milestone becomes a widget at the bottom of the dashboard.');
+    await dialog.getByRole('combobox', { name: 'Dashboard' }).click();
+    await page.getByRole('option', { name: 'Ds Track Board' }).click();
+    await dialog.getByRole('button', { name: 'Add to dashboard' }).click();
+    await expect(toast(page, 'Added to Ds Track Board')).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+
+    const saved = (await api.GET('/api/v1/dashboards/{id}', { params: { path: { id: board.id } } })).data!;
+    const tracker = saved.widgets.find((w) => w.builtinKey === 'milestone_tracker');
+    expect(tracker?.params).toEqual({ milestoneId: milestone.id });
+
+    // It is on that dashboard now, so the dialog disables that dashboard for this milestone.
+    await row.getByRole('button', { name: 'More options' }).click();
+    await page.getByRole('menuitem', { name: 'Add to dashboard', exact: true }).click();
+    await dialog.getByRole('combobox', { name: 'Dashboard' }).click();
+    await expect(page.getByRole('option', { name: 'Ds Track Board' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   test('rules: Reorder dialog moves and saves, and the order survives a reload', async ({ page }) => {

@@ -34,9 +34,9 @@ test.describe('Built-in widget catalog (@api)', () => {
     const res = await api.GET('/api/v1/dashboards/builtins');
     expectStatus(res, 200);
     const list = res.data!;
-    // The widget expansion appends fourteen more (covered in builtin-widgets.spec.ts).
+    // The widget expansion appends eighteen more (covered in builtin-widgets.spec.ts).
     expect(list.map((b) => b.key).slice(0, 4)).toEqual(['net_worth', 'attention', 'upcoming', 'bills_due']);
-    expect(list).toHaveLength(18);
+    expect(list).toHaveLength(22);
 
     const byKey = Object.fromEntries(list.map((b) => [b.key, b]));
     expect(byKey.net_worth).toMatchObject({

@@ -139,6 +139,31 @@ export const loadRewardRules = action('reward.loadRewardRules', createDomainActi
   },
 ));
 
+/** Every reward rule / milestone / cap of the user, across all cards (each item carries its `accountId`). */
+export const loadAllRewardRules = action('reward.loadAllRewardRules', createDomainAction(
+  { fallbackError: "Couldn't load the reward rules. Try again." },
+  async () => {
+    const { data } = await serverApi.GET('/api/v1/reward-rules', { params: { query: {} } });
+    return data ?? [];
+  },
+));
+
+export const loadAllRewardMilestones = action('reward.loadAllRewardMilestones', createDomainAction(
+  { fallbackError: "Couldn't load the milestones. Try again." },
+  async () => {
+    const { data } = await serverApi.GET('/api/v1/reward-milestones', { params: { query: {} } });
+    return data ?? [];
+  },
+));
+
+export const loadAllRewardCapBuckets = action('reward.loadAllRewardCapBuckets', createDomainAction(
+  { fallbackError: "Couldn't load the cap buckets. Try again." },
+  async () => {
+    const { data } = await serverApi.GET('/api/v1/reward-cap-buckets', { params: { query: {} } });
+    return data ?? [];
+  },
+));
+
 export const loadRewardAccountConfig = action('reward.loadRewardAccountConfig', createDomainAction(
   { fallbackError: "Couldn't load the reward settings. Try again." },
   async (accountId: string) => {

@@ -7,7 +7,7 @@ import { createBankAccount, createBrokerAccount, createCreditCard } from '../fix
 import { generateIsin, resolveInstrument, trade, uniqueSeedSuffix } from '../fixtures/seed/investments';
 import { addLending, createLoan } from '../fixtures/seed/loans';
 import { createReport, runAdHoc, runSaved } from '../fixtures/seed/reports';
-import { createMilestone, createRewardCard, createRewardRule, spend } from '../fixtures/seed/rewards';
+import { createBucket, createMilestone, createRewardCard, createRewardRule, spend } from '../fixtures/seed/rewards';
 import { createTransaction } from '../fixtures/seed/transactions';
 import {
   BUILTIN_KEYS,
@@ -31,6 +31,9 @@ const ADD_ACCOUNT = 'Add an account first';
 const ADD_HOLDINGS = 'Add an investment first';
 const ADD_LOAN = 'Add a loan first';
 const ADD_LENDING = 'Record a lending first';
+const ADD_RULE = 'Add an earning rule first';
+const ADD_MILESTONE = 'Add a milestone first';
+const ADD_CAP = 'Add a cap first';
 
 /** Every built-in's static catalog entry (the registry), key by key. */
 const CATALOG: Record<
@@ -95,6 +98,28 @@ const CATALOG: Record<
     view: 'rewards_fy', minW: 50, kind: 'template', templateType: 'TABLE', datasource: 'reward_earnings', href: '/rewards',
     description:
       "Rewards earned this financial year, in rupees where the card has a point value and in points where it doesn't.",
+  },
+  rule_tracker: {
+    label: 'Rule tracker', category: 'cards_rewards', subtitle: 'One earning rule', requires: 'Needs an earning rule', view: null,
+    minW: 25, kind: 'component', templateType: null, datasource: null, href: '/rewards',
+    description:
+      'Spend under one earning rule in its current window, the reward earned and, when the rule is capped, how much more spend reaches the cap.',
+  },
+  milestone_tracker: {
+    label: 'Milestone tracker', category: 'cards_rewards', subtitle: 'One milestone', requires: 'Needs a milestone', view: null,
+    minW: 25, kind: 'component', templateType: null, datasource: null, href: '/rewards',
+    description:
+      'Progress towards one milestone in its current window: how much is left, the days remaining and the payout.',
+  },
+  cap_tracker: {
+    label: 'Cap tracker', category: 'cards_rewards', subtitle: 'One cap', requires: 'Needs a cap', view: null,
+    minW: 25, kind: 'component', templateType: null, datasource: null, href: '/rewards',
+    description: 'How much of one shared cap is used in its current window and what is left.',
+  },
+  rewards_total: {
+    label: 'Rewards total', category: 'cards_rewards', subtitle: null, requires: 'Needs a credit card', view: null,
+    minW: 25, kind: 'component', templateType: null, datasource: null, href: '/rewards',
+    description: 'One number: the rupee value of rewards earned in a period, across all cards or on one card.',
   },
   spend_heatmap: {
     label: 'Spending calendar', category: 'spending', subtitle: 'Daily spend', requires: 'Needs an account', view: 'heatmap',
@@ -166,6 +191,10 @@ const FRESH_REASONS: Record<string, string | null> = {
   milestone_progress: ADD_CARD,
   cap_headroom: ADD_CARD,
   rewards_earned: ADD_CARD,
+  rule_tracker: ADD_RULE,
+  milestone_tracker: ADD_MILESTONE,
+  cap_tracker: ADD_CAP,
+  rewards_total: ADD_CARD,
   spend_heatmap: ADD_ACCOUNT,
   portfolio_snapshot: ADD_HOLDINGS,
   top_movers: ADD_HOLDINGS,
@@ -214,7 +243,7 @@ async function seedRewardCards(api: ApiClient) {
 }
 
 test.describe('Built-in catalog: entries, params and availability (@api)', () => {
-  test('GET /dashboards/builtins lists all 18 entries with category, picker description, subtitle, needs and view', async ({ request }) => {
+  test('GET /dashboards/builtins lists all 22 entries with category, picker description, subtitle, needs and view', async ({ request }) => {
     const { api } = await newUser(request, 'bw-catalog');
     const res = await api.GET('/api/v1/dashboards/builtins');
     expectStatus(res, 200);
@@ -296,12 +325,14 @@ test.describe('Built-in catalog: entries, params and availability (@api)', () =>
     await createBankAccount(api, { name: 'Avail Bank' });
     const afterBank = await reasons(api);
     for (const key of ['spend_heatmap', 'account_tile', 'emergency_fund']) expect(afterBank[key], key).toBeNull();
-    for (const key of ['card_utilisation', 'milestone_progress', 'cap_headroom', 'rewards_earned']) expect(afterBank[key], key).toBe(ADD_CARD);
+    for (const key of ['card_utilisation', 'milestone_progress', 'cap_headroom', 'rewards_earned', 'rewards_total']) expect(afterBank[key], key).toBe(ADD_CARD);
     expect(afterBank.tax_harvest).toBe(ADD_HOLDINGS);
 
-    await createCreditCard(api, { name: 'Avail Card' });
+    const availCard = await createCreditCard(api, { name: 'Avail Card' });
     const afterCard = await reasons(api);
-    for (const key of ['card_utilisation', 'milestone_progress', 'cap_headroom', 'rewards_earned']) expect(afterCard[key], key).toBeNull();
+    for (const key of ['card_utilisation', 'milestone_progress', 'cap_headroom', 'rewards_earned', 'rewards_total']) expect(afterCard[key], key).toBeNull();
+    // A card alone is not a rule, a milestone or a cap.
+    expect([afterCard.rule_tracker, afterCard.milestone_tracker, afterCard.cap_tracker]).toEqual([ADD_RULE, ADD_MILESTONE, ADD_CAP]);
     for (const key of ['portfolio_snapshot', 'top_movers', 'allocation', 'tax_harvest']) expect(afterCard[key], key).toBe(ADD_HOLDINGS);
 
     const broker = await createBrokerAccount(api, { name: 'Avail Broker', cashBalance: 0 });
@@ -317,6 +348,13 @@ test.describe('Built-in catalog: entries, params and availability (@api)', () =>
     await createLoan(api, { name: 'Avail Loan' });
     expect((await reasons(api)).loan_payoff).toBeNull();
     await addLending(api, { newCounterpartyName: `Avail Friend ${uniqueSeedSuffix()}`, amount: 500, entryDate: istToday(-2) });
+
+    // Each first rule, milestone and cap clears its own tracker.
+    await createRewardRule(api, availCard.id, { name: 'Avail rule' });
+    expect((await reasons(api)).rule_tracker).toBeNull();
+    await createMilestone(api, availCard.id, { name: 'Avail milestone' });
+    expect((await reasons(api)).milestone_tracker).toBeNull();
+    await createBucket(api, availCard.id, { name: 'Avail cap' });
 
     const all = await reasons(api);
     expect(Object.values(all).every((r) => r === null), JSON.stringify(all)).toBe(true);
@@ -487,7 +525,7 @@ test.describe('Template built-in data with params (@api)', () => {
   test('component built-ins have no report data: 400 for each of them, with or without params', async ({ request }) => {
     const { api } = await newUser(request, 'bw-components');
     const components = BUILTIN_KEYS.filter((k) => CATALOG[k].kind === 'component');
-    expect(components).toHaveLength(11);
+    expect(components).toHaveLength(15);
     for (const key of components) {
       const res = await runBuiltin(api, key);
       expect(res.response.status, key).toBe(400);
@@ -686,7 +724,9 @@ test.describe('Dashboard save: built-in widget params and widths (@api)', () => 
     const accountId = randomUUID();
     for (const key of BUILTIN_KEYS) {
       const { minW } = CATALOG[key];
-      const params = key === 'account_tile' ? { accountId } : undefined;
+      const params = (
+        { account_tile: { accountId }, rule_tracker: { ruleId: accountId }, milestone_tracker: { milestoneId: accountId }, cap_tracker: { capBucketId: accountId } } as Record<string, unknown>
+      )[key];
       expect((await saveOne(api, builtinWidget('w', key, minW, params))).status, `${key} at ${minW}`).toBe(201);
       expect((await saveOne(api, builtinWidget('w', key, minW - 1, params))).status, `${key} at ${minW - 1}`).toBe(400);
     }

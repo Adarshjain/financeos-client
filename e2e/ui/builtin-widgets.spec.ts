@@ -10,7 +10,7 @@ import { createBankAccount, createCreditCard } from '../fixtures/seed/accounts';
 import { addLending, createCounterparty } from '../fixtures/seed/loans';
 import { seedCardBill } from '../fixtures/seed/obligations';
 import { createDashboard, runSaved } from '../fixtures/seed/reports';
-import { createMilestone, createRewardCard, spend } from '../fixtures/seed/rewards';
+import { createMilestone, createRewardCard, createRewardRule, spend } from '../fixtures/seed/rewards';
 import { createTransaction, searchAll } from '../fixtures/seed/transactions';
 import { builtinWidget, istMonth, runBuiltin, SHORTCUTS_DEFAULT, ym } from '../fixtures/seed/widgets';
 import { expect, test } from '../fixtures/test';
@@ -322,5 +322,61 @@ test.describe('Built-in widgets on a dashboard (@ui)', () => {
     await page.goto(`/accounts/${bill.cardId}`);
     await expect(page.getByRole('main').getByText('Limit used')).toBeVisible({ timeout: 45_000 });
     await expect(page.getByRole('main').getByText(new RegExp(`^${Math.round(pct)}%`)).filter({ visible: true }).first()).toBeVisible();
+  });
+
+  test('a rule tracker added from the picker (card, then rule) shows the rule’s spend, the spend opens its transactions, and Widget settings change the rule', async ({ page }) => {
+    test.slow();
+    const { account } = await createRewardCard(api, { name: 'Tracker UI Card' });
+    const dining = await createRewardRule(api, account.id, { name: 'Dining rule', percentRate: 1 });
+    // Only fuel spend counts for this rule, so every other spend stays with the dining rule.
+    const fuel = await createRewardRule(api, account.id, { name: 'Fuel rule', percentRate: 2, mccs: ['5541'] });
+    await spend(api, account.id, { amount: 600, date: istToday(), description: 'Tracker lunch' });
+
+    await page.goto('/dashboards/new');
+    await page.getByLabel('Dashboard name').fill('Rule board');
+    await page.getByRole('button', { name: /^Add widget$|^Add a widget$/ }).first().click();
+    const picker = page.getByRole('dialog', { name: /Add widget/ });
+    await picker.getByRole('radio', { name: /^Rule tracker/ }).click();
+    const add = picker.getByRole('button', { name: 'Add to board' });
+    await expect(add).toBeDisabled();
+    await picker.getByRole('combobox', { name: /^Card/ }).click();
+    await page.getByRole('option', { name: 'Tracker UI Card' }).click();
+    await picker.getByRole('combobox', { name: /^Rule/ }).click();
+    await page.getByRole('option', { name: 'Dining rule' }).click();
+    await expect(add).toBeEnabled();
+    await add.click();
+    await expect(picker).toHaveCount(0);
+    await page.getByRole('button', { name: 'Add dashboard', exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboards\/(?!new)[0-9a-f-]+$/, { timeout: 30_000 });
+
+    const saved = (await api.GET('/api/v1/dashboards')).data!.find((d) => d.name === 'Rule board')!;
+    const widgetId = saved.widgets[0].id;
+    expect(saved.widgets[0].params).toEqual({ ruleId: dining.id });
+
+    // The tile shows the rule's spend; the spend opens the reward lines behind it, totalling the same figure.
+    const tile = viewCard(page, widgetId);
+    await expect(tile.getByTestId('rule-tracker')).toContainText('Dining rule', { timeout: 45_000 });
+    await expect(tile).toContainText('Tracker UI Card');
+    await tile.getByRole('button', { name: '₹600' }).click();
+    const drill = page.getByRole('dialog', { name: /Dining rule · ₹600/ });
+    await expect(drill).toContainText('1 row makes up this figure', { timeout: 45_000 });
+    await expect(drill).toContainText('Rule is Dining rule');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Widget settings: both pickers are filled; change the rule, save, and it persists after a reload.
+    await openMenu(page, tile, 'Widget settings');
+    const settings = page.getByRole('dialog', { name: 'Widget settings · Rule tracker' });
+    await expect(settings.getByRole('combobox', { name: /^Card/ })).toContainText('Tracker UI Card');
+    await expect(settings.getByRole('combobox', { name: /^Rule/ })).toContainText('Dining rule');
+    await settings.getByRole('combobox', { name: /^Rule/ }).click();
+    await page.getByRole('option', { name: 'Fuel rule' }).click();
+    await settings.getByRole('button', { name: 'Save widget' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(tile.getByTestId('rule-tracker')).toContainText('Fuel rule', { timeout: 45_000 });
+
+    await page.reload();
+    await expect(viewCard(page, widgetId).getByTestId('rule-tracker')).toContainText('Fuel rule', { timeout: 45_000 });
+    expect(await widgetParams(api, saved.id, widgetId)).toEqual({ ruleId: fuel.id });
   });
 });

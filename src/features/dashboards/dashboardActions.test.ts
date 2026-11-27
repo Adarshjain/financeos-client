@@ -5,6 +5,7 @@ vi.mock('@/lib/api/server', () => ({ serverApi: api }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 
 import {
+  addBuiltinToDashboard,
   addReportToDashboard,
   deleteDashboard,
   loadBuiltinWidgetData,
@@ -100,6 +101,37 @@ describe('dashboards actions', () => {
     const widgets = api.PUT.mock.calls[0][1].body.widgets;
     expect(widgets).toHaveLength(3);
     expect(res.success && res.data.widgetId).toBe(widgets[2].id);
+  });
+
+  describe('adds a built-in to a dashboard', () => {
+    const catalog = [
+      { key: 'net_worth', label: 'Net worth', category: 'overview', kind: 'template', minW: 50, params: [] },
+      { key: 'rule_tracker', label: 'Rule tracker', category: 'cards_rewards', kind: 'component', minW: 25, params: [{ name: 'ruleId', type: 'uuid', ref: 'reward_rule', required: true }] },
+    ];
+    const serve = (home: unknown) =>
+      api.GET.mockImplementation(async (path: string) => ({ data: path === '/api/v1/dashboards/builtins' ? catalog : home }));
+
+    it('saves the widget with its param below the fresh dashboard widgets and returns its id', async () => {
+      serve(dash());
+      api.PUT.mockResolvedValue({ data: { id: 'd1' } });
+      const res = await addBuiltinToDashboard('d1', 'rule_tracker', { ruleId: 'r9' });
+      expect(res.success && res.data.saved).toEqual({ id: 'd1' });
+      const widgets = api.PUT.mock.calls[0][1].body.widgets;
+      expect(widgets).toHaveLength(3);
+      expect(widgets.slice(0, 2).map((w: { id: string }) => w.id)).toEqual(['w1', 'w2']);
+      expect(widgets[2]).toMatchObject({ kind: 'builtin', builtinKey: 'rule_tracker', params: { ruleId: 'r9' } });
+      expect(res.success && res.data.widgetId).toBe(widgets[2].id);
+    });
+
+    it('does not save when the dashboard or the built-in is gone', async () => {
+      serve(undefined);
+      const noDashboard = await addBuiltinToDashboard('d1', 'rule_tracker', { ruleId: 'r9' });
+      expect(noDashboard.success === false && noDashboard.error.message).toBe('Dashboard not found');
+      serve(dash());
+      const noBuiltin = await addBuiltinToDashboard('d1', 'nope', {});
+      expect(noBuiltin.success).toBe(false);
+      expect(api.PUT).not.toHaveBeenCalled();
+    });
   });
 
   it('reports an API failure as a failure result', async () => {

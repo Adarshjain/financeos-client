@@ -18,6 +18,8 @@ import { useTags } from '@/lib/query/hooks/useTags';
 import type { RewardMilestone } from '@/lib/rewards.types';
 import { AccountType } from '@/lib/types';
 
+import { AddRewardToDashboard, type RewardDashboardTarget } from '../AddRewardToDashboard';
+import { isRowPress } from '../rowPress';
 import type { MilestoneUsage } from '../rulesPageModel';
 import { useRefreshUsage } from '../rulesRefresh';
 import { milestoneDetail, milestoneSummary } from './milestoneModel';
@@ -46,6 +48,7 @@ export function MilestonesSection({
   const [open, setOpen] = React.useState<Open>(null);
   const { Component: MilestoneDialog, run: runMilestone, loading: milestoneLoading } = useLazyDialog(loadMilestoneDialog);
   const [deleting, setDeleting] = React.useState<RewardMilestone | null>(null);
+  const [dashboardTarget, setDashboardTarget] = React.useState<RewardDashboardTarget | null>(null);
 
   const editing = open?.mode === 'edit' ? milestones.find((m) => m.id === open.id) : undefined;
   const cardholders = account && 'cardholders' in account ? (account.cardholders ?? []) : [];
@@ -86,10 +89,14 @@ export function MilestonesSection({
             clickable
             wrap
             title={m.name}
+            actions={[{ id: 'add-to-dashboard', label: 'Add to dashboard', onSelect: () => setDashboardTarget({ kind: 'milestone', id: m.id, name: m.name }) }]}
             subtitle={[milestoneSummary(m), milestoneDetail(m), usage?.[m.id]?.range, usage?.[m.id] ? paidWhen(m) : null]
               .filter(Boolean)
               .join(' · ')}
-            onClick={() => void runMilestone(() => setOpen({ mode: 'edit', id: m.id }))}
+            onClick={(e) => {
+              // A click or key press from the row's menu or its More options trigger bubbles here; it is not a row press.
+              if (isRowPress(e)) void runMilestone(() => setOpen({ mode: 'edit', id: m.id }));
+            }}
           >
             {usage?.[m.id] ? (
               <div className="mt-space-8 flex w-full flex-col gap-space-4">
@@ -116,6 +123,8 @@ export function MilestonesSection({
           onDelete={editing ? () => setDeleting(editing) : undefined}
         />
       ) : null}
+
+      {dashboardTarget ? <AddRewardToDashboard target={dashboardTarget} onClose={() => setDashboardTarget(null)} /> : null}
 
       <ConfirmDialog
         open={deleting !== null}

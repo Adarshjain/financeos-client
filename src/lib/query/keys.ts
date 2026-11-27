@@ -159,6 +159,14 @@ export const keys = {
     report: (accountId: string, from: string, to: string) =>
       [...keys.rewards.all, 'report', accountId, from, to] as const,
     lines: (params: Record<string, unknown> = {}) => [...keys.rewards.all, 'lines', params] as const,
+    /** Every rule / milestone / cap bucket of the user across cards (the dashboard widget params form). */
+    allRules: () => [...keys.rewards.all, 'rules', 'all'] as const,
+    allMilestones: () => [...keys.rewards.all, 'milestones', 'all'] as const,
+    allCapBuckets: () => [...keys.rewards.all, 'capBuckets', 'all'] as const,
+    /** Every reward tracker widget's data (the batched POST /rewards/trackers read). */
+    trackerAll: () => [...keys.rewards.all, 'tracker'] as const,
+    tracker: (kind: 'rule' | 'milestone' | 'cap' | 'total', idOrParams: string | Record<string, unknown>) =>
+      [...keys.rewards.trackerAll(), kind, idOrParams] as const,
   },
 
   rules: {

@@ -18,7 +18,7 @@ import { renderWithQuery } from '@/test/renderWithQuery';
 import { CARDS_SPENDING_BUILTINS } from './group.cardsSpending';
 import { widget } from './testFixtures';
 
-const COMPONENTS = ['attention', 'bills_due', 'card_utilisation', 'account_tile', 'emergency_fund'];
+const COMPONENTS = ['attention', 'bills_due', 'card_utilisation', 'account_tile', 'emergency_fund', 'rule_tracker', 'milestone_tracker', 'cap_tracker', 'rewards_total'];
 const TEMPLATES = ['net_worth', 'upcoming', 'milestone_progress', 'cap_headroom', 'rewards_earned'];
 
 describe('CARDS_SPENDING_BUILTINS', () => {

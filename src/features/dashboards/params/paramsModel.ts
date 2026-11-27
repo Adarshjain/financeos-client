@@ -17,17 +17,24 @@ export const ALL_VALUE = '__all__';
 export const UNAVAILABLE_LABEL = 'No longer available';
 
 export type ParamRef = 'credit_card' | 'account' | 'loan';
-export type ParamFieldKind = 'int' | ParamRef | 'enum';
+/** A uuid ref to one reward rule / milestone / cap bucket: picked in two steps, the card then the object. */
+export type RewardObjectRef = 'reward_rule' | 'reward_milestone' | 'reward_cap_bucket';
+export type ParamFieldKind = 'int' | ParamRef | RewardObjectRef | 'enum';
 
 /** Raw field values, keyed by param name: the int's text, a picked id/option, or '' (unset / "All"). */
 export type RawValues = Record<string, string>;
 
-const REFS: readonly string[] = ['credit_card', 'account', 'loan'];
+const REFS: readonly string[] = ['credit_card', 'account', 'loan', 'reward_rule', 'reward_milestone', 'reward_cap_bucket'];
+
+/** Whether a field kind is a reward object ref. */
+export function isRewardObjectRef(kind: ParamFieldKind | null): kind is RewardObjectRef {
+  return kind === 'reward_rule' || kind === 'reward_milestone' || kind === 'reward_cap_bucket';
+}
 
 /** The generic field a param gets, or null when it has none (string_list goes to the registry editor). */
 export function paramFieldKind(param: BuiltinParamResponse): ParamFieldKind | null {
   if (param.type === 'int') return 'int';
-  if (param.type === 'uuid' && param.ref && REFS.includes(param.ref)) return param.ref as ParamRef;
+  if (param.type === 'uuid' && param.ref && REFS.includes(param.ref)) return param.ref as ParamRef | RewardObjectRef;
   if (param.type === 'enum' && (param.options?.length ?? 0) > 0) return 'enum';
   return null;
 }
@@ -49,7 +56,26 @@ export function hasEditableParams(def: BuiltinWidgetResponse, hasEditor: boolean
 }
 
 const NAMED_LABELS: Record<string, string> = { days: 'Days ahead', n: 'How many', months: 'Months' };
-const REF_LABELS: Record<ParamRef, string> = { credit_card: 'Card', account: 'Account', loan: 'Loan' };
+const REF_LABELS: Record<ParamRef | RewardObjectRef, string> = {
+  credit_card: 'Card',
+  account: 'Account',
+  loan: 'Loan',
+  reward_rule: 'Rule',
+  reward_milestone: 'Milestone',
+  reward_cap_bucket: 'Cap',
+};
+
+/** Option words the humaniser would get wrong ("Previous month", "Current fy"). */
+const OPTION_LABELS: Record<string, string> = {
+  previous_month: 'Last month',
+  current_fy: 'This financial year',
+  prev_fy: 'Last financial year',
+};
+
+/** An enum option's label: its override, else the value humanized. */
+export function optionLabel(value: string): string {
+  return OPTION_LABELS[value] ?? humanize(value);
+}
 
 /** "camelCase" / "snake_case" → "Sentence case". */
 export function humanize(name: string): string {
@@ -64,7 +90,7 @@ export function humanize(name: string): string {
 /** A field's label: by its ref ("Card"), a known name ("Days ahead"), else the name humanized. */
 export function paramLabel(param: BuiltinParamResponse): string {
   const kind = paramFieldKind(param);
-  if (kind === 'credit_card' || kind === 'account' || kind === 'loan') return REF_LABELS[kind];
+  if (kind === 'credit_card' || kind === 'account' || kind === 'loan' || isRewardObjectRef(kind)) return REF_LABELS[kind];
   return NAMED_LABELS[param.name] ?? humanize(param.name);
 }
 

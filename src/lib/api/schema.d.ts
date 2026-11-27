@@ -4970,6 +4970,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rewards/trackers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["getTrackers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rules": {
         parameters: {
             query?: never;
@@ -6461,6 +6477,29 @@ export interface components {
             windowEnd: string;
             /** Format: date */
             windowStart: string;
+        };
+        CapTrackerResponse: {
+            /** Format: uuid */
+            accountId?: string | null;
+            accountName?: string | null;
+            cap?: number | null;
+            /** Format: int32 */
+            daysLeft?: number | null;
+            fallback?: string | null;
+            /** Format: uuid */
+            id: string;
+            name?: string | null;
+            ruleNames?: (string | null)[] | null;
+            /** @enum {string} */
+            status: "OK" | "GONE" | "NOT_STARTED" | "ENDED";
+            unit?: string | null;
+            usage?: components["schemas"]["TrackerCapUsage"][] | null;
+            /** @enum {string|null} */
+            window?: "DAY" | "CALENDAR_MONTH" | "STATEMENT_CYCLE" | "QUARTER" | "CALENDAR_YEAR" | "ANNIVERSARY_YEAR" | null;
+            /** Format: date */
+            windowEnd?: string | null;
+            /** Format: date */
+            windowStart?: string | null;
         };
         CardBill: {
             /** Format: uuid */
@@ -9449,6 +9488,39 @@ export interface components {
             /** @enum {string} */
             windowType: "CALENDAR_MONTH" | "STATEMENT_CYCLE" | "QUARTER" | "CALENDAR_YEAR" | "ANNIVERSARY_YEAR" | "ONE_TIME";
         };
+        MilestoneTrackerResponse: {
+            /** Format: uuid */
+            accountId?: string | null;
+            accountName?: string | null;
+            achieved?: boolean | null;
+            /** @enum {string|null} */
+            basis?: "SPEND" | "TXN_COUNT" | null;
+            /** Format: int32 */
+            daysLeft?: number | null;
+            fallback?: string | null;
+            /** Format: uuid */
+            id: string;
+            name?: string | null;
+            /** Format: date */
+            payoutDate?: string | null;
+            /** @enum {string|null} */
+            payoutType?: "CASH_VALUE" | "INFO_TRACKER" | null;
+            payoutValue?: number | null;
+            payoutValueInr?: number | null;
+            progress?: number | null;
+            remaining?: number | null;
+            /** @enum {string|null} */
+            rewardType?: "CASH" | "POINTS" | null;
+            /** @enum {string} */
+            status: "OK" | "GONE" | "NOT_STARTED" | "ENDED";
+            threshold?: number | null;
+            /** Format: date */
+            windowEnd?: string | null;
+            /** Format: date */
+            windowStart?: string | null;
+            /** @enum {string|null} */
+            windowType?: "CALENDAR_MONTH" | "STATEMENT_CYCLE" | "QUARTER" | "CALENDAR_YEAR" | "ANNIVERSARY_YEAR" | "ONE_TIME" | null;
+        };
         Missing: {
             /** Format: date */
             expectedBy: string;
@@ -11426,6 +11498,21 @@ export interface components {
             rate: number;
             upTo: number;
         };
+        RewardTotalCard: {
+            /** Format: uuid */
+            accountId: string;
+            accountName: string;
+            cashInr: number;
+            pointValueInr?: number | null;
+            points: number;
+            pointsValueInr?: number | null;
+            valueInr: number;
+        };
+        RewardTotalQuery: {
+            /** Format: uuid */
+            accountId?: string | null;
+            period?: string;
+        };
         RewardTotalResponse: {
             /** Format: uuid */
             accountId: string;
@@ -11442,6 +11529,35 @@ export interface components {
             points: number;
             /** Format: date */
             to: string;
+        };
+        RewardTotalTrackerResponse: {
+            /** Format: uuid */
+            accountId?: string | null;
+            accountName?: string | null;
+            cards: components["schemas"]["RewardTotalCard"][];
+            cashInr?: number | null;
+            /** Format: date */
+            from?: string | null;
+            period: string;
+            /** @enum {string} */
+            status: "OK" | "GONE" | "NOT_STARTED" | "ENDED";
+            /** Format: date */
+            to?: string | null;
+            valueInr?: number | null;
+        };
+        RewardTrackersRequest: {
+            capBucketIds?: (string | null)[] | null;
+            milestoneIds?: (string | null)[] | null;
+            ruleIds?: (string | null)[] | null;
+            totals?: components["schemas"]["RewardTotalQuery"][] | null;
+        };
+        RewardTrackersResponse: {
+            /** Format: date */
+            asOf: string;
+            caps: components["schemas"]["CapTrackerResponse"][];
+            milestones: components["schemas"]["MilestoneTrackerResponse"][];
+            rules: components["schemas"]["RuleTrackerResponse"][];
+            totals: components["schemas"]["RewardTotalTrackerResponse"][];
         };
         RootCause: {
             detail: string;
@@ -11594,6 +11710,52 @@ export interface components {
             mcc?: string | null;
             merchantKey: string;
             subcategory?: components["schemas"]["SubcategoryRef"];
+        };
+        RuleTrackerCap: {
+            /** Format: uuid */
+            bucketId?: string | null;
+            bucketName?: string | null;
+            cap: number;
+            fallback?: string | null;
+            /** Format: int32 */
+            sharedRuleCount: number;
+            unit: string;
+            usage: components["schemas"]["TrackerCapUsage"][];
+            /** @enum {string} */
+            window: "DAY" | "CALENDAR_MONTH" | "STATEMENT_CYCLE" | "QUARTER" | "CALENDAR_YEAR" | "ANNIVERSARY_YEAR";
+            /** Format: date */
+            windowEnd: string;
+            /** Format: date */
+            windowStart: string;
+        };
+        RuleTrackerResponse: {
+            /** Format: uuid */
+            accountId?: string | null;
+            accountName?: string | null;
+            /** Format: date */
+            activeFrom?: string | null;
+            /** Format: date */
+            activeTo?: string | null;
+            cap?: components["schemas"]["RuleTrackerCap"];
+            /** Format: int32 */
+            daysLeft?: number | null;
+            earned?: number | null;
+            earnedValueInr?: number | null;
+            fallback?: string | null;
+            /** Format: uuid */
+            id: string;
+            name?: string | null;
+            pointValueInr?: number | null;
+            spend?: number | null;
+            /** @enum {string} */
+            status: "OK" | "GONE" | "NOT_STARTED" | "ENDED";
+            unit?: string | null;
+            /** Format: date */
+            windowEnd?: string | null;
+            /** Format: date */
+            windowStart?: string | null;
+            /** @enum {string|null} */
+            windowType?: "DAY" | "CALENDAR_MONTH" | "STATEMENT_CYCLE" | "QUARTER" | "CALENDAR_YEAR" | "ANNIVERSARY_YEAR" | null;
         };
         RunReportRequest: {
             datasource: string;
@@ -12303,6 +12465,14 @@ export interface components {
             closing: number;
             lent: number;
             received: number;
+        };
+        TrackerCapUsage: {
+            /** Format: uuid */
+            cardholderId?: string | null;
+            cardholderLabel?: string | null;
+            remaining: number;
+            spendToMax?: number | null;
+            used: number;
         };
         TradeSettlementClassificationDto: {
             intradayBuyValue: number;
@@ -24193,8 +24363,8 @@ export interface operations {
     };
     getBuckets: {
         parameters: {
-            query: {
-                accountId: string;
+            query?: {
+                accountId?: string;
             };
             header?: never;
             path?: never;
@@ -24385,8 +24555,8 @@ export interface operations {
     };
     getMilestones: {
         parameters: {
-            query: {
-                accountId: string;
+            query?: {
+                accountId?: string;
             };
             header?: never;
             path?: never;
@@ -24546,8 +24716,8 @@ export interface operations {
     };
     getRules_1: {
         parameters: {
-            query: {
-                accountId: string;
+            query?: {
+                accountId?: string;
             };
             header?: never;
             path?: never;
@@ -24794,6 +24964,39 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RewardTotalResponse"][];
+                };
+            };
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getTrackers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RewardTrackersRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RewardTrackersResponse"];
                 };
             };
             /** @description Error response */

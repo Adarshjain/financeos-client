@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { BuiltinParamResponse, BuiltinWidgetResponse } from '@/lib/dashboards.types';
 
-import { buildParams, hasEditableParams, isFormValid } from './paramsModel';
+import { buildParams, fieldParams, hasEditableParams, isFormValid, optionLabel, paramFieldKind, paramLabel } from './paramsModel';
 import { useParamsForm } from './useParamsForm';
 
 const def = (params: BuiltinParamResponse[], key = 'w'): BuiltinWidgetResponse => ({ key, label: 'W', description: '', category: 'c', kind: 'component', minW: 50, params });
@@ -55,5 +55,33 @@ describe('useParamsForm', () => {
     act(() => result.current.setRaw('days', '7'));
     expect(result.current.valid).toBe(true);
     expect(result.current.params()).toEqual({ days: 7 });
+  });
+});
+
+describe('reward object refs', () => {
+  const ref = (r: string): BuiltinParamResponse => ({ name: 'x', type: 'uuid', ref: r, required: true });
+
+  it('the three reward refs get a field, labelled by what they pick; an unknown ref still gets none', () => {
+    expect(paramFieldKind(ref('reward_rule'))).toBe('reward_rule');
+    expect(paramFieldKind(ref('reward_milestone'))).toBe('reward_milestone');
+    expect(paramFieldKind(ref('reward_cap_bucket'))).toBe('reward_cap_bucket');
+    expect([ref('reward_rule'), ref('reward_milestone'), ref('reward_cap_bucket')].map(paramLabel)).toEqual(['Rule', 'Milestone', 'Cap']);
+    expect(fieldParams(def([ref('something_else')]))).toEqual([]);
+  });
+
+  it('an unset required reward ref blocks saving; a picked one is saved', () => {
+    const d = def([{ name: 'ruleId', type: 'uuid', ref: 'reward_rule', required: true }]);
+    expect(isFormValid(d, { ruleId: '' }, {}, false)).toBe(false);
+    expect(buildParams(d, { ruleId: 'r1' }, {})).toEqual({ ruleId: 'r1' });
+  });
+
+  it('period options read in plain words', () => {
+    expect(['this_month', 'previous_month', 'current_fy', 'prev_fy', 'last_12_months'].map(optionLabel)).toEqual([
+      'This month',
+      'Last month',
+      'This financial year',
+      'Last financial year',
+      'Last 12 months',
+    ]);
   });
 });

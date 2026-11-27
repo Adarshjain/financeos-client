@@ -123,3 +123,114 @@ describe('ParamFields', () => {
     expect(await screen.findByText('No open credit cards to choose from.')).toBeInTheDocument();
   });
 });
+
+describe('reward object refs (a card, then one of its rules, milestones or caps)', () => {
+  const allRules = [
+    { id: 'r1', name: 'Dining 5%', accountId: 'c1' },
+    { id: 'r2', name: 'Travel 3%', accountId: 'c1' },
+    { id: 'r3', name: 'Fuel 2%', accountId: 'c3' },
+    { id: 'r4', name: 'Closed rule', accountId: 'c2' },
+  ];
+  const serve = (extraCards: object[] = [], rules = allRules) =>
+    api.GET.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/accounts') return { data: [...cards, ...extraCards] };
+      if (path === '/api/v1/reward-rules') return { data: rules };
+      if (path === '/api/v1/reward-milestones') return { data: [{ id: 'm1', name: 'Annual bonus', accountId: 'c1' }] };
+      return { data: [] };
+    });
+  const requests = (path: string) => api.GET.mock.calls.filter((c) => c[0] === path);
+  const ruleDef = () => def([{ name: 'ruleId', type: 'uuid', ref: 'reward_rule', required: true }], 'rule_tracker');
+  const third = { id: 'c3', name: 'SBI Cashback', type: 'credit_card', closedOn: null };
+
+  it('lists only the cards that have a rule, the rule picker waits for the card, and picking both makes the form valid', async () => {
+    serve([third]);
+    const form = show(ruleDef());
+    expect(form().valid).toBe(false);
+    await waitFor(() => expect(screen.getByRole('combobox', { name: /^Rule/ })).toBeDisabled());
+    await user.click(screen.getByRole('combobox', { name: /^Card/ }));
+    expect(await screen.findByRole('option', { name: /HDFC Regalia Gold/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /SBI Cashback/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Salary/ })).toBeNull();
+    // One request for every rule, not one per card, and never with an account id.
+    expect(requests('/api/v1/reward-rules')).toHaveLength(1);
+    expect(requests('/api/v1/reward-rules')[0][1]?.params?.query).toEqual({});
+    await user.click(screen.getByRole('option', { name: /HDFC Regalia Gold/ }));
+    await user.click(screen.getByRole('combobox', { name: /^Rule/ }));
+    expect(await screen.findByRole('option', { name: 'Dining 5%' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Fuel 2%' })).toBeNull();
+    await user.click(screen.getByRole('option', { name: 'Travel 3%' }));
+    await waitFor(() => expect(form().params()).toEqual({ ruleId: 'r2' }));
+    expect(form().valid).toBe(true);
+  });
+
+  it('a rule saved on a closed card fills both pickers and can be saved', async () => {
+    serve([third]);
+    const form = show(ruleDef(), { ruleId: 'r4' });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: /^Card/ })).toHaveTextContent('Old card'));
+    expect(screen.getByRole('combobox', { name: /^Rule/ })).toHaveTextContent('Closed rule');
+    expect(screen.queryByText(/no longer available/)).toBeNull();
+    expect(form().valid).toBe(true);
+    expect(form().params()).toEqual({ ruleId: 'r4' });
+  });
+
+  it('a saved rule fills both pickers', async () => {
+    serve([third]);
+    show(ruleDef(), { ruleId: 'r3' });
+    await waitFor(() => expect(screen.getByRole('combobox', { name: /^Card/ })).toHaveTextContent('SBI Cashback'));
+    expect(screen.getByRole('combobox', { name: /^Rule/ })).toHaveTextContent('Fuel 2%');
+  });
+
+  it('choosing another card clears the rule and blocks saving until one is picked', async () => {
+    serve([third]);
+    const form = show(ruleDef(), { ruleId: 'r1' });
+    await waitFor(() => expect(form().valid).toBe(true));
+    await user.click(screen.getByRole('combobox', { name: /^Card/ }));
+    await user.click(await screen.findByRole('option', { name: /SBI Cashback/ }));
+    await waitFor(() => expect(form().valid).toBe(false));
+    expect(form().params()).toEqual({});
+  });
+
+  it('a saved rule that no longer exists shows "No longer available" and blocks saving', async () => {
+    serve();
+    const form = show(ruleDef(), { ruleId: 'gone' });
+    expect(await screen.findByText(/This rule is no longer available\. Choose another to save\./)).toBeInTheDocument();
+    await waitFor(() => expect(form().valid).toBe(false));
+    await user.click(screen.getByRole('combobox', { name: /^Rule/ }));
+    expect(await screen.findByRole('option', { name: 'No longer available' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('a milestone is picked the same way, from the cards that have one', async () => {
+    serve();
+    const form = show(def([{ name: 'milestoneId', type: 'uuid', ref: 'reward_milestone', required: true }], 'milestone_tracker'));
+    await user.click(await screen.findByRole('combobox', { name: /^Card/ }));
+    await user.click(await screen.findByRole('option', { name: /HDFC Regalia Gold/ }));
+    await user.click(screen.getByRole('combobox', { name: /^Milestone/ }));
+    await user.click(await screen.findByRole('option', { name: 'Annual bonus' }));
+    await waitFor(() => expect(form().params()).toEqual({ milestoneId: 'm1' }));
+  });
+
+  it('says so when no card has a cap', async () => {
+    serve();
+    show(def([{ name: 'capBucketId', type: 'uuid', ref: 'reward_cap_bucket', required: true }], 'cap_tracker'));
+    expect(await screen.findByText('No caps to choose from.')).toBeInTheDocument();
+  });
+
+  it('the rewards total period reads in plain words and the card is optional', async () => {
+    serve();
+    const form = show(
+      def(
+        [
+          { name: 'period', type: 'enum', required: false, options: ['this_month', 'previous_month', 'current_fy', 'prev_fy', 'last_12_months'], defaultValue: 'current_fy' },
+          { name: 'accountId', type: 'uuid', ref: 'credit_card', required: false },
+        ],
+        'rewards_total',
+      ),
+    );
+    expect(screen.getByRole('combobox', { name: /Period/ })).toHaveTextContent('This financial year');
+    await user.click(screen.getByRole('combobox', { name: /Period/ }));
+    const labels = (await screen.findAllByRole('option')).map((o) => o.textContent);
+    expect(labels).toEqual(['This month', 'Last month', 'This financial year', 'Last financial year', 'Last 12 months']);
+    await user.click(screen.getByRole('option', { name: 'Last month' }));
+    await waitFor(() => expect(form().params()).toEqual({ period: 'previous_month' }));
+  });
+});

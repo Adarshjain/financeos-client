@@ -11,8 +11,9 @@ import { TextField } from '@/components/ds/TextField/TextField';
 import type { BuiltinParamResponse } from '@/lib/dashboards.types';
 
 import { builtinParamsEditor } from '../builtins/registry';
-import { fieldParams, humanize, listParams, paramFieldKind, paramLabel } from './paramsModel';
+import { fieldParams, isRewardObjectRef, listParams, optionLabel, paramFieldKind, paramLabel } from './paramsModel';
 import { RefField } from './RefField';
+import { RewardObjectField } from './RewardObjectField';
 import type { ParamsForm } from './useParamsForm';
 
 function ParamField({ param, form }: { param: BuiltinParamResponse; form: ParamsForm }) {
@@ -44,7 +45,7 @@ function ParamField({ param, form }: { param: BuiltinParamResponse; form: Params
       <Select
         label={label}
         placeholder="Choose one"
-        options={options.map((o) => ({ value: o, label: humanize(o) }))}
+        options={options.map((o) => ({ value: o, label: optionLabel(o) }))}
         value={value}
         onValueChange={(v) => form.setRaw(param.name, v as string)}
       />
@@ -54,6 +55,17 @@ function ParamField({ param, form }: { param: BuiltinParamResponse; form: Params
     return (
       <RefField
         param={param}
+        refKind={kind}
+        label={label}
+        value={value}
+        onValueChange={(v) => form.setRaw(param.name, v)}
+        onUnavailableChange={onUnavailableChange}
+      />
+    );
+  }
+  if (isRewardObjectRef(kind)) {
+    return (
+      <RewardObjectField
         refKind={kind}
         label={label}
         value={value}

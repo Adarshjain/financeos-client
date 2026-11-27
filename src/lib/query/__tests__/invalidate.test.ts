@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 
-import { invalidateLendingQueries } from '../invalidate';
+import { invalidateLendingQueries, invalidateMoneyQueries, invalidateRewardQueries } from '../invalidate';
 import { keys } from '../keys';
 
 describe('invalidateLendingQueries', () => {
@@ -33,5 +33,24 @@ describe('invalidateLendingQueries', () => {
     expect(qc.getQueryState(counterparties)?.isInvalidated).toBe(true);
     expect(qc.getQueryState(loansList)?.isInvalidated).toBe(false);
     expect(qc.getQueryState(loanDetail)?.isInvalidated).toBe(false);
+  });
+});
+
+describe('the reward tracker widgets refresh', () => {
+  const trackers = () => [keys.rewards.tracker('rule', 'r1'), keys.rewards.tracker('total', { period: 'current_fy', accountId: null })];
+  const seed = (qc: QueryClient) => trackers().forEach((k) => qc.setQueryData(k, { status: 'OK' }));
+
+  it('after a money change (a transaction added, edited or deleted)', async () => {
+    const qc = new QueryClient();
+    seed(qc);
+    await invalidateMoneyQueries(qc);
+    for (const k of trackers()) expect(qc.getQueryState(k)?.isInvalidated).toBe(true);
+  });
+
+  it('after a rule, milestone, cap or card-config change', async () => {
+    const qc = new QueryClient();
+    seed(qc);
+    await invalidateRewardQueries(qc);
+    for (const k of trackers()) expect(qc.getQueryState(k)?.isInvalidated).toBe(true);
   });
 });

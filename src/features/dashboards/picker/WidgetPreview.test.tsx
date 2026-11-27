@@ -28,10 +28,14 @@ const KEYS = [
   'emergency_fund',
   'rewards_earned',
   'shortcuts',
+  'rule_tracker',
+  'milestone_tracker',
+  'cap_tracker',
+  'rewards_total',
 ];
 
 describe('WidgetPreview', () => {
-  it('has its own preview for each of the 18 built-ins', () => {
+  it('has its own preview for each of the 22 built-ins', () => {
     expect(Object.keys(WIDGET_PREVIEWS).sort()).toEqual([...KEYS].sort());
     for (const key of KEYS) expect(hasPreview(key)).toBe(true);
   });

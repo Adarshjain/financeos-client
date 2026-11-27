@@ -25,6 +25,7 @@ import { useTags } from '@/lib/query/hooks/useTags';
 import type { RewardRule } from '@/lib/rewards.types';
 import { AccountType } from '@/lib/types';
 
+import { AddRewardToDashboard, type RewardDashboardTarget } from '../AddRewardToDashboard';
 import { appliesTo, capWords, isEnded, ruleSubtitle, type RulesUsage } from '../rulesPageModel';
 import { useRefreshUsage } from '../rulesRefresh';
 
@@ -150,6 +151,7 @@ export function RulesSection({ accountId, today, usage }: RulesSectionProps) {
   const [reordering, setReordering] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
   const [deleting, setDeleting] = React.useState<RewardRule | null>(null);
+  const [dashboardTarget, setDashboardTarget] = React.useState<RewardDashboardTarget | null>(null);
   const [menu, setMenu] = React.useState<{ rule: RewardRule; point: { x: number; y: number } } | null>(null);
   const endAndClone = useEndDateAndClone((updated) => {
     refresh();
@@ -262,6 +264,7 @@ export function RulesSection({ accountId, today, usage }: RulesSectionProps) {
                 ...(isEnded(menu.rule, today)
                   ? []
                   : [{ id: 'end-clone', label: 'End & clone', onSelect: () => endAndClone(menu.rule) }]),
+                { id: 'add-to-dashboard', label: 'Add to dashboard', onSelect: () => setDashboardTarget({ kind: 'rule', id: menu.rule.id, name: menu.rule.name }) },
                 { id: 'delete', label: 'Delete', tone: 'danger' as const, onSelect: () => setDeleting(menu.rule) },
               ]
             : []
@@ -272,6 +275,8 @@ export function RulesSection({ accountId, today, usage }: RulesSectionProps) {
       {testing && TestTransactionDialog ? (
         <TestTransactionDialog accountId={accountId} categories={categories} today={today} onClose={() => setTesting(false)} />
       ) : null}
+
+      {dashboardTarget ? <AddRewardToDashboard target={dashboardTarget} onClose={() => setDashboardTarget(null)} /> : null}
 
       <ConfirmDialog
         open={deleting !== null}

@@ -285,7 +285,8 @@ export function ReportsScreen({ type: initialType, rows }: ReportsScreenProps) {
 
       {adding ? (
         <AddToDashboardDialog
-          report={adding}
+          name={adding.name}
+          alreadyOn={(d) => adding.dashboards.some((on) => on.id === d.id)}
           adding={actions.addToDashboard.isPending}
           onAdd={(dashboardId) =>
             actions.addToDashboard.mutate({ dashboardId, report: adding }, { onSuccess: () => setAdding(null) })

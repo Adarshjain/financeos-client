@@ -15,6 +15,8 @@ import { dsRewardNotifier } from '@/features/rewards/rewardNotifier';
 import { formatCount } from '@/lib/format';
 import type { RewardCapBucket } from '@/lib/rewards.types';
 
+import { AddRewardToDashboard, type RewardDashboardTarget } from '../AddRewardToDashboard';
+import { isRowPress } from '../rowPress';
 import type { CapUsage } from '../rulesPageModel';
 import { useRefreshUsage } from '../rulesRefresh';
 import { CapDialog } from './CapDialog';
@@ -30,6 +32,7 @@ export function CapsSection({ accountId, usage }: { accountId: string; usage?: R
   const refresh = useRefreshUsage();
   const [open, setOpen] = React.useState<Open>(null);
   const [deleting, setDeleting] = React.useState<RewardCapBucket | null>(null);
+  const [dashboardTarget, setDashboardTarget] = React.useState<RewardDashboardTarget | null>(null);
 
   const editing = open?.mode === 'edit' ? caps.find((c) => c.id === open.id) : undefined;
   const usedByRules = (cap: RewardCapBucket) =>
@@ -70,8 +73,12 @@ export function CapsSection({ accountId, usage }: { accountId: string; usage?: R
             key={cap.id}
             clickable
             title={cap.name}
+            actions={[{ id: 'add-to-dashboard', label: 'Add to dashboard', onSelect: () => setDashboardTarget({ kind: 'cap', id: cap.id, name: cap.name }) }]}
             subtitle={capSubtitle(cap, rules)}
-            onClick={() => setOpen({ mode: 'edit', id: cap.id })}
+            onClick={(e) => {
+              // A click or key press from the row's menu or its More options trigger bubbles here; it is not a row press.
+              if (isRowPress(e)) setOpen({ mode: 'edit', id: cap.id });
+            }}
             trailing={
               usage?.[cap.id] ? (
                 <div className="flex w-space-96 max-w-full flex-col items-end gap-space-4 desk:w-container-xs">
@@ -96,6 +103,8 @@ export function CapsSection({ accountId, usage }: { accountId: string; usage?: R
           onDelete={editing ? () => setDeleting(editing) : undefined}
         />
       ) : null}
+
+      {dashboardTarget ? <AddRewardToDashboard target={dashboardTarget} onClose={() => setDashboardTarget(null)} /> : null}
 
       <ConfirmDialog
         open={deleting !== null}
