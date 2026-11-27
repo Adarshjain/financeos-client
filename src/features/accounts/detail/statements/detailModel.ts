@@ -61,6 +61,8 @@ export interface StatementDetailModel {
   /** "Missing from this statement: due date, total due."; null when nothing is missing. */
   missingBanner: string | null;
   source: 'gmail' | 'file_upload';
+  /** Imported from an Excel/CSV table (wallets): it cannot be moved to another account. */
+  tableImport: boolean;
 }
 
 /** "Closing balance ₹x · matches ledger", or "· ledger ₹y" when the ledger disagrees. */
@@ -108,6 +110,7 @@ export function buildLineRow(line: StatementDetailData['lines'][number]): LineRo
 
 /** The card statement's remaining figures, then parse mode, chain validation and source (all types); empty ones are left out. */
 export function buildDetails(detail: StatementDetailData, isCard: boolean): StatStat[] {
+  const tableImport = isTableImport(detail);
   const card = detail.cardDetails;
   const out: StatStat[] = [];
   if (isCard && card) {
@@ -130,16 +133,24 @@ export function buildDetails(detail: StatementDetailData, isCard: boolean): Stat
       }
     );
   }
-  out.push(
-    { label: 'Parse mode', value: detail.parseMode || 'Standard' },
-    {
-      label: 'Chain validation',
-      value: detail.chainValidationPct == null ? 'N/A' : `${formatPercent(detail.chainValidationPct)} valid`,
-    },
-    { label: 'Ingestion source', value: detail.source === 'gmail' ? 'Gmail' : 'File upload' }
-  );
+  // A table import has no parser or running-balance chain to report.
+  if (!tableImport) {
+    out.push(
+      { label: 'Parse mode', value: detail.parseMode || 'Standard' },
+      {
+        label: 'Chain validation',
+        value: detail.chainValidationPct == null ? 'N/A' : `${formatPercent(detail.chainValidationPct)} valid`,
+      }
+    );
+  }
+  out.push({ label: 'Ingestion source', value: detail.source === 'gmail' ? 'Gmail' : 'File upload' });
   // A figure the statement doesn't carry is left out rather than shown as a dash.
   return out.filter((d) => d.value !== '—' && d.value !== 'N/A');
+}
+
+/** True for a statement made by the Excel/CSV table import. */
+export function isTableImport(detail: { statementType?: string | null }): boolean {
+  return detail.statementType === 'TABLE_IMPORT';
 }
 
 function money(value: number | null | undefined): string {
@@ -195,6 +206,7 @@ export function buildDetailModel(
     missing,
     missingBanner: missingBanner(missing),
     source: detail.source,
+    tableImport: isTableImport(detail),
   };
 }
 

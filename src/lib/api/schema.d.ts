@@ -404,6 +404,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{accountId}/table-import/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["commit_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{accountId}/table-import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{accountId}/table-import/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{id}": {
         parameters: {
             query?: never;
@@ -12102,6 +12150,95 @@ export interface components {
             /** Format: int32 */
             warningsCount: number;
         };
+        TableImportBalanceBreak: {
+            expected: number;
+            found: number;
+            /** Format: int32 */
+            rowNumber: number;
+        };
+        TableImportCommitResponse: {
+            /** Format: int32 */
+            created: number;
+            /** Format: int32 */
+            matched: number;
+            /** Format: int32 */
+            rowsRead: number;
+            /** Format: int32 */
+            skippedDoubtful: number;
+            /** Format: uuid */
+            statementId: string;
+        };
+        TableImportMapping: {
+            /** Format: int32 */
+            amountColumn: number;
+            /** @enum {string} */
+            amountMode: "SIGNED" | "DEBIT_CREDIT" | "AMOUNT_AND_TYPE";
+            /** Format: int32 */
+            balanceColumn: number;
+            /** Format: int32 */
+            creditColumn: number;
+            /** Format: int32 */
+            dateColumn: number;
+            dateFormat: string;
+            /** Format: int32 */
+            debitColumn: number;
+            descriptionColumns: number[];
+            /** Format: int32 */
+            statusColumn: number;
+            /** Format: int32 */
+            typeColumn: number;
+        };
+        TableImportPreviewResponse: {
+            /** Format: uuid */
+            alreadyImportedStatementId?: string | null;
+            /** Format: int32 */
+            alreadyInCount: number;
+            balanceBreaks: components["schemas"]["TableImportBalanceBreak"][];
+            balanceChecked: boolean;
+            /** Format: int32 */
+            doubtfulCount: number;
+            fileSha256: string;
+            /** Format: int32 */
+            newCount: number;
+            /** Format: date */
+            periodEnd?: string | null;
+            /** Format: date */
+            periodStart?: string | null;
+            rows: components["schemas"]["TableImportRow"][];
+        };
+        TableImportReadResponse: {
+            /** Format: uuid */
+            alreadyImportedStatementId?: string | null;
+            dateFormats: string[];
+            fileName: string;
+            fileSha256: string;
+            /** Format: int32 */
+            headerRowIndex: number;
+            headerSignature: string;
+            headers: string[];
+            mapping: components["schemas"]["TableImportMapping"];
+            /** @enum {string} */
+            mappingSource: "SAVED" | "GUESSED";
+            /** Format: int32 */
+            rowCount: number;
+            sampleRows: string[][];
+        };
+        TableImportRow: {
+            amount?: number | null;
+            balance?: number | null;
+            /** Format: date */
+            date?: string | null;
+            description?: string | null;
+            /** @enum {string|null} */
+            direction?: "DEBIT" | "CREDIT" | null;
+            doubtReason?: string | null;
+            /** Format: uuid */
+            matchedTransactionId?: string | null;
+            /** Format: int32 */
+            rowNumber: number;
+            /** @enum {string} */
+            status: "NEW" | "ALREADY_IN" | "DOUBTFUL";
+        };
         TagRequest: {
             name: string;
         };
@@ -13577,6 +13714,128 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["FileIngestionResult"];
+                };
+            };
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    commit_1: {
+        parameters: {
+            query: {
+                password?: string;
+                mapping: string;
+            };
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TableImportCommitResponse"];
+                };
+            };
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_1: {
+        parameters: {
+            query: {
+                password?: string;
+                mapping: string;
+            };
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TableImportPreviewResponse"];
+                };
+            };
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read: {
+        parameters: {
+            query?: {
+                password?: string;
+            };
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: Blob;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TableImportReadResponse"];
                 };
             };
             /** @description Error response */

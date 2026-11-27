@@ -11,8 +11,8 @@ describe('accountTabsFor', () => {
     expect(accountTabsFor(AccountType.BANK_ACCOUNT).map((t) => t.id)).toEqual(ids);
   });
 
-  it('gives wallets and cash Overview and Rewards, and brokers none', () => {
-    expect(accountTabsFor(AccountType.GENERIC).map((t) => t.id)).toEqual(['overview', 'rewards']);
+  it('gives wallets and cash Overview, Statements and Rewards, and brokers none', () => {
+    expect(accountTabsFor(AccountType.GENERIC).map((t) => t.id)).toEqual(['overview', 'statements', 'rewards']);
     expect(accountTabsFor(AccountType.BROKER)).toEqual([]);
   });
 });

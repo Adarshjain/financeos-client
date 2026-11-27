@@ -18,7 +18,7 @@ import { subscribeJobStarted } from '@/features/jobs/jobsBus';
 import { useJobsHistory } from '@/features/jobs/useJobsHistory';
 import { subCrumb } from '@/features/shell/navigation';
 import { ShellPage } from '@/features/shell/ShellPage';
-import type { Account } from '@/lib/account.types';
+import { type Account, usesTableImport } from '@/lib/account.types';
 import type { HeldUpload } from '@/lib/api/types';
 import { formatCount } from '@/lib/format';
 import { useAccounts } from '@/lib/query';
@@ -30,9 +30,10 @@ import { TransactionsTabs } from '../TransactionsTabs';
 import { formatFileSize, MAX_REQUEST_MB } from './fileLimits';
 import { HeldUploads } from './HeldUploads';
 import { IMPORT_ACTIVITY_HREF, IMPORT_JOB_TYPE, importJobHref, importUrl, RECENT_IMPORTS_SIZE } from './importModel';
+import { TableImportFlow } from './table/TableImportFlow';
 import { useIngestForm } from './useIngestForm';
 
-const IMPORT_ACCOUNT_TYPES: readonly AccountType[] = [AccountType.BANK_ACCOUNT, AccountType.CREDIT_CARD];
+const IMPORT_ACCOUNT_TYPES: readonly AccountType[] = [AccountType.BANK_ACCOUNT, AccountType.CREDIT_CARD, AccountType.GENERIC];
 /** The picker's first option: no account, the server finds each file's. */
 const AUTO_DETECT = 'auto';
 const AUTO_DETECT_OPTIONS = [{ value: AUTO_DETECT, label: 'Detect automatically' }];
@@ -60,6 +61,8 @@ export function ImportScreen({ initialAccounts, initialAccountId, since, page = 
   const history = useJobsHistory({ page, size: RECENT_IMPORTS_SIZE, statusFilter: '', typeFilter: IMPORT_JOB_TYPE, since });
   // The newest page is where a running import sits; on page 1 it is the same query as `history`.
   const newest = useJobsHistory({ page: 0, size: RECENT_IMPORTS_SIZE, statusFilter: '', typeFilter: IMPORT_JOB_TYPE, since });
+  // The wallet flow is reading or importing: switching account would remount it mid-request.
+  const [tableBusy, setTableBusy] = React.useState(false);
   const fileZoneRef = React.useRef<HTMLDivElement>(null);
 
   // A job started on this page shows in Recent imports now, not at the next poll.
@@ -74,6 +77,9 @@ export function ImportScreen({ initialAccounts, initialAccountId, since, page = 
   // The app bar's +: open the file picker. A locked form's input is disabled, so this then does nothing.
   const chooseFiles = () => fileZoneRef.current?.querySelector<HTMLInputElement>('input[type="file"]')?.click();
 
+  // A wallet's file is an Excel/CSV table read column by column, not a statement job.
+  const tableAccount = accounts.find((a) => a.id === form.selectedAccountId && usesTableImport(a.type));
+
   const pager = (
     <Pager
       variant="compact"
@@ -83,6 +89,19 @@ export function ImportScreen({ initialAccounts, initialAccountId, since, page = 
       totalPages={history.totalPages}
       unit="imports"
       onPageChange={(p) => router.replace(importUrl({ page: p, account: initialAccountId }), { scroll: false })}
+    />
+  );
+
+  const picker = (
+    <AccountPicker
+      label="Account"
+      placeholder="Detect automatically"
+      accounts={form.uploadableAccounts}
+      types={IMPORT_ACCOUNT_TYPES}
+      leadingOptions={AUTO_DETECT_OPTIONS}
+      value={form.selectedAccountId || AUTO_DETECT}
+      onValueChange={(v) => form.setSelectedAccountId(!v || v === AUTO_DETECT ? '' : v)}
+      disabled={locked || tableBusy}
     />
   );
 
@@ -109,21 +128,18 @@ export function ImportScreen({ initialAccounts, initialAccountId, since, page = 
         <div className={`grid grid-cols-1 items-start ${GRID_GAP} desk:grid-cols-12`}>
           <div className="flex flex-col gap-space-8 desk:gap-space-16 desk:col-span-7 min-w-0">
           <Card>
+            {tableAccount ? (
+              <div className="flex flex-col gap-space-8 desk:gap-space-16 p-space-16 desk:p-space-20">
+                {picker}
+                <TableImportFlow key={tableAccount.id} accountId={tableAccount.id} onBusyChange={setTableBusy} />
+              </div>
+            ) : (
             <form
               onSubmit={form.handleSubmit}
               className="flex flex-col gap-space-8 desk:gap-space-16 p-space-16 desk:p-space-20"
               data-testid="import-form"
             >
-              <AccountPicker
-                label="Account"
-                placeholder="Detect automatically"
-                accounts={form.uploadableAccounts}
-                types={IMPORT_ACCOUNT_TYPES}
-                leadingOptions={AUTO_DETECT_OPTIONS}
-                value={form.selectedAccountId || AUTO_DETECT}
-                onValueChange={(v) => form.setSelectedAccountId(!v || v === AUTO_DETECT ? '' : v)}
-                disabled={locked}
-              />
+              {picker}
               <DropZone
                 ref={fileZoneRef}
                 title="Add statements"
@@ -147,6 +163,7 @@ export function ImportScreen({ initialAccounts, initialAccountId, since, page = 
                 }}
               />
             </form>
+            )}
           </Card>
           <HeldUploads accounts={form.uploadableAccounts} initialHeld={initialHeld} heldId={heldId} />
           </div>

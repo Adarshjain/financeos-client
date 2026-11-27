@@ -16,7 +16,7 @@ const acct = (id: string, type: string, extra: Record<string, unknown> = {}) =>
   ({ id, name: id, type, warnings: [], ...extra }) as any;
 
 describe('useIngestForm uploadable accounts', () => {
-  it('offers only open bank and credit card accounts (brokers and Wallet/Cash have no statements)', () => {
+  it('offers only open bank, credit card and Wallet/Cash accounts (brokers take no file)', () => {
     const accounts = [
       acct('bank', 'bank_account'),
       acct('card', 'credit_card'),
@@ -30,6 +30,6 @@ describe('useIngestForm uploadable accounts', () => {
 
     const { result } = renderHook(() => useIngestForm({ accounts }), { wrapper });
 
-    expect(result.current.uploadableAccounts.map((a: { id: string }) => a.id)).toEqual(['bank', 'card']);
+    expect(result.current.uploadableAccounts.map((a: { id: string }) => a.id)).toEqual(['bank', 'card', 'wallet']);
   });
 });

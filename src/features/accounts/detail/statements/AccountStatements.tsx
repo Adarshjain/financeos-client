@@ -36,7 +36,7 @@ export async function AccountStatements({
     return (
       <div className="flex flex-col gap-space-8 desk:gap-space-16">
         {strip}
-        <StatementsEmpty accountId={account.id} />
+        <StatementsEmpty accountId={account.id} fileOnly={account.type === AccountType.GENERIC} />
       </div>
     );
   }

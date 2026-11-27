@@ -250,9 +250,14 @@ describe('buildSearchGroups', () => {
       expect(go).toHaveBeenCalledWith('/transactions/import?account=a1');
     });
 
-    it('offers no statement upload for an account type without statements', () => {
+    it('offers a file upload for a wallet too (its Excel or CSV import)', () => {
       const cash = { ...result, accounts: [{ id: 'c1', name: 'Cash wallet', bank: null, type: 'GENERIC', last4: null }] };
-      expect(titles(build('Cash', cash).groups)).toEqual(['Add transaction on Cash wallet']);
+      expect(titles(build('Cash', cash).groups)).toEqual(['Add transaction on Cash wallet', 'Upload a Cash wallet statement']);
+    });
+
+    it('offers no statement upload for an account type without statements', () => {
+      const broker = { ...result, accounts: [{ id: 'c1', name: 'Cash broker', bank: null, type: 'BROKER', last4: null }] };
+      expect(titles(build('Cash', broker).groups)).toEqual(['Add transaction on Cash broker']);
     });
 
     it('reads a bank account type in either case', () => {

@@ -434,3 +434,36 @@ describe('checkDetails', () => {
     expect(r.body).toEqual({ paymentDueDate: '2026-10-20' });
   });
 });
+
+describe('a table-import (wallet) statement', () => {
+  const wallet = () =>
+    detail({
+      statementType: 'TABLE_IMPORT',
+      openingBalance: null,
+      closingBalance: null,
+      parseMode: null,
+      chainValidationPct: null,
+      checksumOk: null,
+      lines: [line({ description: 'Coffee Shop', amount: 120, origin: 'created' })],
+    });
+
+  it('renders with no opening or closing balance', () => {
+    const m = buildDetailModel(wallet(), null, false);
+    expect(m.stats.slice(0, 2)).toEqual([
+      { label: 'Opening', value: '—' },
+      { label: 'Closing', value: '—' },
+    ]);
+    expect(m.ledgerLine).toBeNull();
+    expect(m.checksumOk).toBeNull();
+  });
+
+  it('is marked as a table import and leaves out the parser rows', () => {
+    const m = buildDetailModel(wallet(), null, false);
+    expect(m.tableImport).toBe(true);
+    expect(m.details.map((d) => d.label)).toEqual(['Ingestion source']);
+  });
+
+  it('a bank statement is not a table import', () => {
+    expect(buildDetailModel(detail(), null, false).tableImport).toBe(false);
+  });
+});

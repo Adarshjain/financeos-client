@@ -25,13 +25,13 @@ const selected = (initialAccountId?: string) =>
   renderHook(() => useIngestForm({ accounts, initialAccountId }), { wrapper }).result.current.selectedAccountId;
 
 describe('useIngestForm ?account= preselect', () => {
-  it('preselects an uploadable bank or card account', () => {
+  it('preselects an uploadable bank, card or wallet account', () => {
     expect(selected('bank')).toBe('bank');
     expect(selected('card')).toBe('card');
+    expect(selected('wallet')).toBe('wallet');
   });
-  it('ignores accounts that cannot take statements: broker, wallet, closed', () => {
+  it('ignores accounts that cannot take a file: broker, closed', () => {
     expect(selected('broker')).toBe('');
-    expect(selected('wallet')).toBe('');
     expect(selected('closed')).toBe('');
   });
   it('ignores unknown or missing ids', () => {

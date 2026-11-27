@@ -14,7 +14,7 @@ export default async function DsAccountStatementsPage({
 }) {
   const account = await requireAccount(
     (await params).id,
-    (a) => a.type === AccountType.CREDIT_CARD || a.type === AccountType.BANK_ACCOUNT
+    (a) => a.type === AccountType.CREDIT_CARD || a.type === AccountType.BANK_ACCOUNT || a.type === AccountType.GENERIC
   );
   return <AccountStatements account={account} params={parseStatementsUrl(await searchParams)} today={todayInAppZone()} />;
 }

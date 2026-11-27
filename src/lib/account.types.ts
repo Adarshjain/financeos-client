@@ -296,10 +296,10 @@ export type Account = BankAccount | CreditCard | Broker | GenericAccount;
 
 /**
  * Account types that can receive statements (file upload) and Gmail transaction alerts, and
- * therefore carry an ingest watermark (`ingestFromDate`) plus a Statements archive. Brokers are
- * fed by broker imports and Wallet/Cash (generic) accounts are manual, so neither has either
- * surface — the server rejects statement uploads to them and omits `ingestFromDate` from their
- * DTOs.
+ * therefore carry an ingest watermark (`ingestFromDate`). Brokers are fed by broker imports, and
+ * Wallet/Cash (generic) accounts have no ingest date or Gmail alerts: the server omits
+ * `ingestFromDate` from their DTOs. Wallets still take a manual Excel/CSV import (see
+ * `supportsFileImport`) and keep a Statements archive of those uploads.
  */
 export const INGEST_CAPABLE_ACCOUNT_TYPES: ReadonlySet<AccountType> = new Set([
   AccountType.BANK_ACCOUNT,
@@ -308,6 +308,16 @@ export const INGEST_CAPABLE_ACCOUNT_TYPES: ReadonlySet<AccountType> = new Set([
 
 export function supportsIngestion(type: AccountType): boolean {
   return INGEST_CAPABLE_ACCOUNT_TYPES.has(type);
+}
+
+/** Account types that take a file import on the Import page: statements (bank, card) or a table (wallet). */
+export function supportsFileImport(type: AccountType): boolean {
+  return supportsIngestion(type) || type === AccountType.GENERIC;
+}
+
+/** Account types whose file is an Excel/CSV table the user maps column by column (wallets). */
+export function usesTableImport(type: AccountType): boolean {
+  return type === AccountType.GENERIC;
 }
 
 /** The Gmail ingest watermark, or `undefined` for account types that have none. */

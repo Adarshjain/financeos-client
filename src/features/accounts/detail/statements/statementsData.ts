@@ -87,7 +87,8 @@ export async function loadStatementsData(
   const isCard = account.type === AccountType.CREDIT_CARD;
   const [statements, coverage, skips] = await Promise.all([
     loadStatements(account.id),
-    loadCoverage(account.id),
+    // Wallets have no expected statements, so no coverage.
+    account.type === AccountType.GENERIC ? Promise.resolve(null) : loadCoverage(account.id),
     isCard ? loadSkips(account.id) : Promise.resolve(null),
   ]);
   if (!statements) {

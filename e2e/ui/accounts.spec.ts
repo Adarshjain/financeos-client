@@ -293,8 +293,8 @@ test.describe('Accounts UI (@ui)', () => {
     await page.waitForURL(/\/accounts\/[0-9a-f-]{36}$/);
     await expect(page.getByRole('banner').getByText('Temp Petty Cash', { exact: true })).toBeVisible();
 
-    // A wallet page has no Statements or Cards tab
-    await expect(page.getByRole('tab', { name: 'Statements' })).toHaveCount(0);
+    // A wallet page has a Statements tab (its file imports) but no Cards tab
+    await expect(page.getByRole('tab', { name: 'Statements' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Cards' })).toHaveCount(0);
 
     // Delete it from the Overview card; deleting returns to the list

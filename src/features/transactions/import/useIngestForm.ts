@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 
 import { emitJobStarted } from '@/features/jobs/jobsBus';
 import { useJobStatusPolling } from '@/features/jobs/useJobStatusPolling';
-import { type Account, isAccountClosed, supportsIngestion } from '@/lib/account.types';
+import { type Account, isAccountClosed, supportsFileImport } from '@/lib/account.types';
 // Stays on the browser client: a multipart upload (server actions cap bodies at 1 MB and would double the transfer).
 import { api } from '@/lib/api/client';
 import { multipartBodySerializer } from '@/lib/api/multipart';
@@ -39,7 +39,7 @@ export function useIngestForm({
   /** '' is "Detect automatically". */
   const [selectedAccountId, setSelectedAccountId] = useState<string>(() => {
     const match = initialAccountId ? accounts.find((a) => a.id === initialAccountId) : undefined;
-    return match && supportsIngestion(match.type) && !isAccountClosed(match) ? match.id : '';
+    return match && supportsFileImport(match.type) && !isAccountClosed(match) ? match.id : '';
   });
   const [files, setFiles] = useState<File[]>([]);
   const [isDragActive, setIsDragActive] = useState(false);
@@ -96,9 +96,9 @@ export function useIngestForm({
   const isProcessing = Boolean(activeJobId) && isPolling;
   const isUploading = isSending || isProcessing;
 
-  // Statements exist only for bank/credit card accounts (server rejects the rest); exclude closed
+  // Bank, credit card and wallet accounts take a file (server rejects the rest); exclude closed
   const uploadableAccounts = accounts.filter(
-    (acc) => supportsIngestion(acc.type) && !isAccountClosed(acc)
+    (acc) => supportsFileImport(acc.type) && !isAccountClosed(acc)
   );
 
   const handleDragOver = (e: React.DragEvent) => {

@@ -7,7 +7,7 @@ import { Text } from '@/components/ds/Text/Text';
 import { TransactionRow } from '@/components/organisms/TransactionRow/TransactionRow';
 import { ALL_TIME, DEFAULT_QUERY, transactionsUrl } from '@/features/transactions/list/transactionsUrl';
 import { KIND_WORDS } from '@/features/upcoming/recurringModel';
-import { supportsIngestion } from '@/lib/account.types';
+import { supportsFileImport } from '@/lib/account.types';
 import { formatCount, formatDate } from '@/lib/format';
 import { rowAmount } from '@/lib/transactionAmount';
 import type { AccountType } from '@/lib/types';
@@ -169,7 +169,7 @@ export function buildSearchGroups({ query, result, pages, actions, go, onAddTran
           leading: <Icon name="add" />,
           onSelect: () => onAddTransaction(first.id),
         },
-        ...(supportsIngestion(first.type.toLowerCase() as AccountType)
+        ...(supportsFileImport(first.type.toLowerCase() as AccountType)
           ? [
               {
                 id: `actions:upload:${first.id}`,

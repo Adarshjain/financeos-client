@@ -22,7 +22,7 @@ export function accountTabsFor(type: AccountType): AccountTabDef[] {
     case AccountType.BANK_ACCOUNT:
       return [OVERVIEW, STATEMENTS, CARDS, REWARDS];
     case AccountType.GENERIC:
-      return [OVERVIEW, REWARDS];
+      return [OVERVIEW, STATEMENTS, REWARDS];
     default:
       return [];
   }

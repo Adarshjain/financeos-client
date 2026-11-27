@@ -49,9 +49,9 @@ describe('AccountTabs', () => {
     ]);
   });
 
-  it('shows two tabs for a wallet and no strip for a broker', () => {
+  it('shows three tabs for a wallet and no strip for a broker', () => {
     const { unmount } = renderTabs(AccountType.GENERIC);
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Rewards']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Statements', 'Rewards']);
     unmount();
 
     renderTabs(AccountType.BROKER);

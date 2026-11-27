@@ -81,14 +81,14 @@ test.describe('Account page /accounts/[id] (@ui)', () => {
     await expect(page.getByRole('banner').getByText('Hub Bank Renamed', { exact: true })).toBeVisible();
   });
 
-  test('wallet account: no ingest tabs, and deleting it from its page returns to the list', async ({ page }) => {
+  test('wallet account: a Statements tab but no Cards tab, and deleting it from its page returns to the list', async ({ page }) => {
     const api = makeApi(currentUser.cookie);
     const wallet = await createGenericAccount(api, { name: 'Hub Wallet' });
 
     await page.goto(`/accounts/${wallet.id}`);
     const main = page.locator('main');
     await expect(page.getByRole('banner').getByText('Hub Wallet', { exact: true })).toBeVisible();
-    await expect(main.getByRole('tab', { name: 'Statements' })).toHaveCount(0);
+    await expect(main.getByRole('tab', { name: 'Statements' })).toBeVisible();
     await expect(main.getByRole('tab', { name: 'Cards' })).toHaveCount(0);
     await expect(main.getByText('No transactions yet')).toBeVisible();
 

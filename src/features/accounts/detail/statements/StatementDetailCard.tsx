@@ -123,7 +123,7 @@ export function StatementDetailCard({ accountId, fy, model }: StatementDetailCar
           }
         >
           {model.isCard ? <Menu.Item onSelect={() => setEditOpen(true)}>Edit details</Menu.Item> : null}
-          <Menu.Item onSelect={() => setMoveOpen(true)}>Move to another account</Menu.Item>
+          {model.tableImport ? null : <Menu.Item onSelect={() => setMoveOpen(true)}>Move to another account</Menu.Item>}
           <Menu.Item tone="danger" onSelect={() => setDeleteOpen(true)}>
             Delete statement
           </Menu.Item>
@@ -199,14 +199,16 @@ export function StatementDetailCard({ accountId, fy, model }: StatementDetailCar
           }}
         />
       ) : null}
-      <MoveStatementDialog
-        open={moveOpen}
-        onOpenChange={setMoveOpen}
-        accountId={accountId}
-        statementId={model.statementId}
-        periodEndLabel={model.periodEndLabel}
-        fy={fy}
-      />
+      {model.tableImport ? null : (
+        <MoveStatementDialog
+          open={moveOpen}
+          onOpenChange={setMoveOpen}
+          accountId={accountId}
+          statementId={model.statementId}
+          periodEndLabel={model.periodEndLabel}
+          fy={fy}
+        />
+      )}
       <DeleteStatementDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
