@@ -83,9 +83,12 @@ test.describe('Upcoming UI (@ui)', () => {
     await expect(billRow).toHaveCount(0);
     const loanDue = istToday(3);
     if (loanDue.slice(0, 7) !== istToday().slice(0, 7)) {
+      // Another month opens on its first day with items, which is the loan's due day.
       await page.getByRole('button', { name: 'Next month' }).click();
+    } else {
+      // This month opens on today, when nothing is due.
+      await expect(page.getByText('Nothing due on this day.')).toBeVisible();
     }
-    await expect(page.getByText('Nothing due on this day.')).toBeVisible();
     await page.locator(`[data-date="${loanDue}"]`).click();
     await expect(page.getByText('Upcoming Car Loan EMI #1')).toBeVisible();
     await page.getByRole('button', { name: 'Next month' }).click();

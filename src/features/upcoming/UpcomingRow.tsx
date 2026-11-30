@@ -105,6 +105,7 @@ export function UpcomingRow({
           : undefined
       }
       highlighted={highlighted}
+      data-testid="upcoming-row"
       data-bill-row={item.type === 'card_bill' ? (item.statementId ?? undefined) : undefined}
       leading={
         date ? (

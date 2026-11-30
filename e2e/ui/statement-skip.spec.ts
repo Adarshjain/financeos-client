@@ -37,23 +37,32 @@ test.describe('No statement this period (@ui)', () => {
     await page.locator('[data-sonner-toast]').getByRole('button', { name: 'Undo' }).first().click();
   };
 
-  test('Inbox: mark the cycle, the row goes; Undo brings it back', async ({ page }) => {
+  test('Inbox: a missing-statement row points to the Statements tab, the skip happens there and the row goes; Undo brings it back', async ({ page }) => {
     test.slow();
-    await seedCardMissingOneStatement(currentUser, 'Skip Inbox Card', '8101');
+    const card = await seedCardMissingOneStatement(currentUser, 'Skip Inbox Card', '8101');
     await page.goto('/inbox');
     const row = page.getByTestId('inbox-row').filter({ hasText: 'Skip Inbox Card' });
     await expect(row).toContainText('statement missing');
-    await expect(row.getByRole('link', { name: 'Upload' })).toBeVisible();
-    await expect(row.getByRole('button', { name: SKIP })).toHaveCount(0);
+    // The Inbox only points: no buttons or menu on the row, just a link to where the decision is made.
+    await expect(row).toHaveAttribute('href', `/accounts/${card.id}/statements`);
+    await expect(row.getByRole('button')).toHaveCount(0);
 
-    await chooseSkip(page, row);
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`/accounts/${card.id}/statements`));
+    const missing = page.getByTestId('statement-missing-row');
+    await expect(missing).toContainText('Statement missing');
+    await chooseSkip(page, missing);
     await expectToast(page, SKIP);
-    await expect(row).toHaveCount(0);
+    await expect(missing).toHaveCount(0);
 
-    await undoFromToast(page);
+    await page.goto('/inbox');
+    await expect(page.getByTestId('inbox-row').filter({ hasText: 'Skip Inbox Card' })).toHaveCount(0);
+
+    await page.goto(`/accounts/${card.id}/statements`);
+    await page.getByTestId('statement-skipped-row').getByRole('button', { name: 'Undo' }).click();
+    await page.goto('/inbox');
     await expect(row).toBeVisible();
-    await row.getByRole('button', { name: 'More options' }).click();
-    await expect(page.getByRole('menuitem', { name: SKIP })).toBeVisible();
+    await expect(row).toContainText('statement missing');
   });
 
   test('Upcoming: mark the cycle, the overdue row moves on to the next cycle; Undo brings it back', async ({ page }) => {
@@ -61,7 +70,11 @@ test.describe('No statement this period (@ui)', () => {
     await seedCardMissingOneStatement(currentUser, 'Skip Upcoming Card', '8102');
     await page.goto('/upcoming');
     await expect(page.getByText('Skip Upcoming Card statement expected')).toBeVisible();
-    const upcomingRow = page.getByRole('button', { name: 'More options' }).locator('xpath=ancestor::div[contains(@class,"border-l-4")][1]').filter({ hasText: 'Skip Upcoming Card statement expected' });
+    // The missed cycle's row is the overdue one; after the skip a row for the next (not yet due) cycle remains.
+    const upcomingRow = page
+      .getByTestId('upcoming-row')
+      .filter({ hasText: 'Skip Upcoming Card statement expected' })
+      .filter({ hasText: /overdue/i });
     await upcomingRow.getByRole('button', { name: 'More options' }).click();
     await expect(page.getByRole('menuitem', { name: SKIP })).toBeVisible();
     await page.getByRole('menuitem', { name: SKIP }).click();
