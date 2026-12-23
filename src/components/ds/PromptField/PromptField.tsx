@@ -5,6 +5,7 @@ import React, { forwardRef } from 'react';
 import { Button } from '../Button/Button';
 import { cn } from '../cn';
 import { Icon } from '../Icon/Icon';
+import { isPhoneLayout } from '../phoneLayout';
 import { TextArea } from '../TextArea/TextArea';
 import { useControllableState } from '../useControllableState';
 
@@ -12,7 +13,7 @@ export interface PromptFieldProps {
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
-  /** Called with the trimmed text on Enter (without Shift) or the send button. */
+  /** Called with the trimmed text on the send button, or on Enter (without Shift) in the desktop layout. In the phone layout Enter adds a line. */
   onSubmit?: (value: string) => void;
   /** Called by the stop button while `loading`. */
   onStop?: () => void;
@@ -63,6 +64,7 @@ export const PromptField = forwardRef<HTMLTextAreaElement, PromptFieldProps>(
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+      if (isPhoneLayout()) return;
       e.preventDefault();
       submit();
     };
@@ -71,7 +73,7 @@ export const PromptField = forwardRef<HTMLTextAreaElement, PromptFieldProps>(
       <div
         className={cn(
           'flex items-end gap-space-8 bg-surface border border-line-strong shadow-level-1 font-text',
-          'rounded-ds-pill pl-space-16 pr-space-6 py-space-6',
+          'rounded-ds-2xl pl-space-16 pr-space-6 py-space-6',
           'desk:flex-col desk:items-stretch desk:gap-space-4 desk:rounded-ds-xl desk:p-space-10',
           'focus-within:ring-2 focus-within:ring-focus-ring focus-within:ring-offset-2',
           disabled && 'bg-sunken',
@@ -91,9 +93,9 @@ export const PromptField = forwardRef<HTMLTextAreaElement, PromptFieldProps>(
           disabled={disabled}
           autoFocus={autoFocus}
         />
-        <div className="shrink-0 flex items-center desk:justify-between desk:gap-space-8">
+        <div className="shrink-0 flex items-center desk:justify-end desk:gap-space-8">
           {hint ? (
-            <span className="hidden desk:block min-w-0 text-caption text-ink-faint">{hint}</span>
+            <span className="hidden desk:block mr-auto min-w-0 text-caption text-ink-faint">{hint}</span>
           ) : null}
           {loading ? (
             <Button

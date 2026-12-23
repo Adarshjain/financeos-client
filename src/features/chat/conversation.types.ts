@@ -1,4 +1,4 @@
-import type { ChatBlocks } from './chat.types';
+import type { ChatBlocks, ChatStepResult } from './chat.types';
 
 export interface ConversationSummary {
   id: string;
@@ -17,6 +17,7 @@ export interface ChatStep {
   durationMs?: number | null;
   success?: boolean;
   error?: string | null;
+  result?: ChatStepResult | null;
 }
 
 export type AnswerStatus = 'COMPLETE' | 'FAILED' | 'STOPPED';

@@ -19,6 +19,8 @@ export interface StepListStep {
   detail?: React.ReactNode;
   /** Card variant: shown in a sunken box behind a toggle. */
   code?: string;
+  /** Card variant: shown behind its own toggle. */
+  result?: React.ReactNode;
 }
 
 export interface StepListProps {
@@ -30,6 +32,12 @@ export interface StepListProps {
   openIds?: string[];
   defaultOpenIds?: string[];
   onOpenIdsChange?: (ids: string[]) => void;
+  showResultLabel?: React.ReactNode;
+  hideResultLabel?: React.ReactNode;
+  /** Ids of the steps whose result is open. */
+  openResultIds?: string[];
+  defaultOpenResultIds?: string[];
+  onOpenResultIdsChange?: (ids: string[]) => void;
   className?: string;
 }
 
@@ -53,6 +61,11 @@ export const StepList = forwardRef<HTMLUListElement, StepListProps>(
       openIds: openIdsProp,
       defaultOpenIds = [],
       onOpenIdsChange,
+      showResultLabel = 'Show result',
+      hideResultLabel = 'Hide result',
+      openResultIds: openResultIdsProp,
+      defaultOpenResultIds = [],
+      onOpenResultIdsChange,
       className,
     },
     ref,
@@ -62,6 +75,15 @@ export const StepList = forwardRef<HTMLUListElement, StepListProps>(
       defaultValue: defaultOpenIds,
       onChange: onOpenIdsChange,
     });
+
+    const [openResultIds, setOpenResultIds] = useControllableState<string[]>({
+      value: openResultIdsProp,
+      defaultValue: defaultOpenResultIds,
+      onChange: onOpenResultIdsChange,
+    });
+
+    const toggleResult = (id: string) =>
+      setOpenResultIds(openResultIds.includes(id) ? openResultIds.filter((x) => x !== id) : [...openResultIds, id]);
 
     const toggle = (id: string) =>
       setOpenIds(openIds.includes(id) ? openIds.filter((x) => x !== id) : [...openIds, id]);
@@ -99,6 +121,8 @@ export const StepList = forwardRef<HTMLUListElement, StepListProps>(
       >
         {steps.map((step) => {
           const open = openIds.includes(step.id);
+          const resultOpen = openResultIds.includes(step.id);
+          const hasResult = step.result !== undefined && step.result !== null;
           return (
             <li key={step.id} className="flex items-start gap-space-10 px-space-14 py-space-10">
               <span className="flex items-center h-space-20 shrink-0">
@@ -123,20 +147,26 @@ export const StepList = forwardRef<HTMLUListElement, StepListProps>(
                     {step.detail}
                   </Text>
                 ) : null}
-                {step.code ? (
-                  <>
-                    <div>
+                {step.code || hasResult ? (
+                  <div className="flex flex-wrap gap-x-space-10">
+                    {step.code ? (
                       <Button type="button" variant="link" size="sm" onClick={() => toggle(step.id)}>
                         {open ? hideCodeLabel : showCodeLabel}
                       </Button>
-                    </div>
-                    {open ? (
-                      <pre className="bg-sunken rounded-ds-md p-space-10 font-mono text-caption text-ink-2 overflow-x-auto whitespace-pre-wrap break-words">
-                        {step.code}
-                      </pre>
                     ) : null}
-                  </>
+                    {hasResult ? (
+                      <Button type="button" variant="link" size="sm" onClick={() => toggleResult(step.id)}>
+                        {resultOpen ? hideResultLabel : showResultLabel}
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
+                {step.code && open ? (
+                  <pre className="bg-sunken rounded-ds-md p-space-10 font-mono text-caption text-ink-2 overflow-x-auto whitespace-pre-wrap break-words">
+                    {step.code}
+                  </pre>
+                ) : null}
+                {hasResult && resultOpen ? <div className="min-w-0 overflow-x-auto">{step.result}</div> : null}
               </div>
             </li>
           );

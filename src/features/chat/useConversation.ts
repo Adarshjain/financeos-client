@@ -3,10 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ensureNotificationPermission } from '@/lib/browserNotifications';
+import { startFlow } from '@/lib/observability/flow';
 
+import type { ChatStepResult } from './chat.types';
 import { notifyChatComplete } from './chatNotifications';
 import type { ChatRecord, ChatStep, Conversation } from './conversation.types';
 import { createSseParser } from './sseParser';
+
+/** Chat turns run up to 5 minutes; the flow limit sits above that. */
+const CHAT_FLOW_TIMEOUT_MS = 6 * 60 * 1000;
 
 export const CHAT_BUSY_MESSAGE = 'Ask is busy with another answer. Try again in a moment.';
 export const CHAT_FAILED_MESSAGE = 'The answer did not finish. Your question is kept.';
@@ -34,6 +39,26 @@ export interface UseConversation {
   retry: () => Promise<void>;
 }
 
+const isStringList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+/** The step as sent, with a missing, null or malformed result dropped (the step itself is kept). */
+function cleanStep(step: ChatStep): ChatStep {
+  if (step === null || typeof step !== 'object') return step;
+  const r = (step as { result?: unknown }).result as Partial<ChatStepResult> | null | undefined;
+  const ok =
+    r !== null &&
+    typeof r === 'object' &&
+    isStringList(r.columns) &&
+    Array.isArray(r.rows) &&
+    r.rows.every(isStringList) &&
+    Number.isFinite(r.totalRows) &&
+    typeof r.truncated === 'boolean';
+  if (ok) return step;
+  if (!('result' in step)) return step;
+  const { result: _dropped, ...rest } = step;
+  return rest;
+}
+
 function recordsFrom(conversation?: Conversation): ChatRecord[] {
   if (!conversation) return [];
   return conversation.messages.map((m): ChatRecord => {
@@ -45,7 +70,7 @@ function recordsFrom(conversation?: Conversation): ChatRecord[] {
       messageId: m.id,
       stored: true,
       status: a?.status ?? 'COMPLETE',
-      steps: a?.steps ?? [],
+      steps: (a?.steps ?? []).map(cleanStep),
       answer: a?.answer,
       clarify: a?.clarify,
       clarifyOptions: a?.clarifyOptions,
@@ -122,8 +147,42 @@ export function useConversation(options: UseConversationOptions = {}): UseConver
       const steps: ChatStep[] = [];
       let finished = false;
       let stored = false;
+      let firstEventEnded = false;
+      let turnEnded = false;
+      let traceCount = 0;
+      let flows: { first: ReturnType<typeof startFlow>; turn: ReturnType<typeof startFlow> } | null = null;
+      try {
+        flows = {
+          first: startFlow('chat.first_event', undefined, CHAT_FLOW_TIMEOUT_MS),
+          turn: startFlow('chat.turn', undefined, CHAT_FLOW_TIMEOUT_MS),
+        };
+      } catch {
+        // Telemetry must never break a turn.
+      }
+      const endFirst = (outcome: 'ok' | 'error') => {
+        if (firstEventEnded) return;
+        firstEventEnded = true;
+        try {
+          flows?.first.end(outcome);
+        } catch {
+          // Telemetry must never break a turn.
+        }
+      };
+      const endTurn = (outcome: 'ok' | 'error', serverMs?: number) => {
+        if (turnEnded) return;
+        turnEnded = true;
+        try {
+          const context: Record<string, string> = { steps: String(traceCount) };
+          if (Number.isFinite(serverMs)) context.server_ms = String(serverMs);
+          flows?.turn.end(outcome, context);
+        } catch {
+          // Telemetry must never break a turn.
+        }
+      };
       const fail = (message: string, messageId?: string) => {
         finished = true;
+        endFirst('error');
+        endTurn('error');
         patch(localId, { status: 'FAILED', error: message, steps: [...steps], messageId });
         notifyChatComplete({ error: message });
       };
@@ -136,10 +195,13 @@ export function useConversation(options: UseConversationOptions = {}): UseConver
           signal: controller.signal,
         });
         if (!res.ok) {
-          fail(await httpFailureMessage(res));
+          const message = await httpFailureMessage(res);
+          if (controller.signal.aborted) return;
+          fail(message);
           return;
         }
         if (!res.body) {
+          if (controller.signal.aborted) return;
           fail(CHAT_FAILED_MESSAGE);
           return;
         }
@@ -151,6 +213,7 @@ export function useConversation(options: UseConversationOptions = {}): UseConver
           const { value, done } = await reader.read();
           if (done) break;
           for (const { event, data } of parser.feed(decoder.decode(value, { stream: true }))) {
+            endFirst('ok');
             if (!stored) {
               // Any event means the server has the question.
               stored = true;
@@ -163,10 +226,12 @@ export function useConversation(options: UseConversationOptions = {}): UseConver
             } else if (event === 'status') {
               patch(localId, { statusText: data.status });
             } else if (event === 'trace') {
-              steps.push(data);
+              steps.push(cleanStep(data));
+              traceCount += 1;
               patch(localId, { steps: [...steps] });
             } else if (event === 'final') {
               finished = true;
+              endTurn('ok', data.durationMs);
               if (!idRef.current && data.conversationId) {
                 idRef.current = data.conversationId;
                 setConversationId(data.conversationId);
@@ -190,7 +255,7 @@ export function useConversation(options: UseConversationOptions = {}): UseConver
             }
           }
         }
-        if (!finished) fail(CHAT_FAILED_MESSAGE);
+        if (!finished && !controller.signal.aborted) fail(CHAT_FAILED_MESSAGE);
       } catch (err) {
         if (controller.signal.aborted) return;
         if (!finished) fail(CHAT_FAILED_MESSAGE);

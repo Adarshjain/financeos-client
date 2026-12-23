@@ -6,7 +6,9 @@ import { createUser } from '../fixtures/auth';
 import { loginContext } from '../fixtures/browser';
 import { scriptChat } from '../fixtures/chat';
 import { resetLlm, scriptLlm, setLlmMode } from '../fixtures/control';
+import { createBankAccount } from '../fixtures/seed/accounts';
 import { createReport } from '../fixtures/seed/reports';
+import { createTransactions } from '../fixtures/seed/transactions';
 import { expect, test } from '../fixtures/test';
 
 const PLACEHOLDER = 'Ask about your money…';
@@ -56,7 +58,9 @@ async function answer(page: Page, text: string | RegExp) {
 async function ask(page: Page, text: string) {
   const field = page.getByPlaceholder(PLACEHOLDER);
   await field.fill(text);
-  await field.press('Enter');
+  // Phone layout: Enter adds a line, only the Send button submits.
+  if ((page.viewportSize()?.width ?? 0) < 641) await page.getByRole('button', { name: 'Send' }).click();
+  else await field.press('Enter');
 }
 
 for (const viewport of VIEWPORTS) {
@@ -120,6 +124,8 @@ for (const viewport of VIEWPORTS) {
     test('a question shows live steps, then the answer with KPI and table, the meta line and the steps', async ({ page }) => {
       test.slow();
       const api = makeApi(currentUser.cookie);
+      const acc = await createBankAccount(api, { name: 'Chat Result Bank' });
+      await createTransactions(api, acc.id, 1, { amounts: [-100], descriptionPrefix: 'Chat Result Spend' });
       await scriptChat(api, [
         { action: 'run_sql', sql: 'SELECT description, amount FROM V_CHAT_TRANSACTIONS' },
         { delayMs: 2500, action: 'final_answer', answer: 'You are owed **₹12,500** in total.', blocks },
@@ -147,6 +153,14 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByRole('button', { name: 'Show query' })).toBeVisible();
       await page.getByRole('button', { name: 'Show query' }).click();
       await expect(page.getByText('SELECT description, amount FROM V_CHAT_TRANSACTIONS')).toBeVisible();
+
+      // The step also offers what the query returned: the seeded transaction's column and cell.
+      await page.getByRole('button', { name: 'Show result' }).click();
+      await expect(page.getByRole('button', { name: 'Hide result' })).toBeVisible();
+      // The header row exists on desktop only; on phone the second column rides the sub line as "name value".
+      if (!phone) await expect(page.getByText(/^description$/i).first()).toBeVisible();
+      await expect(page.getByText('Chat Result Spend 1').first()).toBeVisible();
+      if (phone) await expect(page.getByText(/^amount 100$/i).first()).toBeVisible();
     });
 
     test('a follow-up stays in the same chat; the URL, the title and a reload keep it', async ({ page }) => {
@@ -412,6 +426,22 @@ for (const viewport of VIEWPORTS) {
     }
 
     if (phone) {
+      test('phone: Enter adds a line and only Send sends', async ({ page }) => {
+        test.slow();
+        await scriptChat(makeApi(currentUser.cookie), [{ action: 'final_answer', answer: 'Two line answer.' }]);
+        await page.goto('/chat');
+        const field = page.getByPlaceholder(PLACEHOLDER);
+        await field.pressSequentially('First line');
+        await field.press('Enter');
+        await field.pressSequentially('Second line');
+        await expect(field).toHaveValue('First line\nSecond line');
+        await expect(page.getByText('Two line answer.')).toHaveCount(0);
+        await expect(field).toBeVisible();
+        await page.getByRole('button', { name: 'Send' }).click();
+        await answer(page, 'Two line answer.');
+        await expect(page.getByText('First line').first()).toBeVisible();
+      });
+
       test('phone: no tab bar on home or in a conversation, and back', async ({ page }) => {
         test.slow();
         await scriptChat(makeApi(currentUser.cookie), [{ action: 'final_answer', answer: 'Phone answer.' }]);

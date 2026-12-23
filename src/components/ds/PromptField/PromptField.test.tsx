@@ -1,12 +1,17 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { stubLayout } from '@/test/stubLayout';
 
 import { PromptField } from './PromptField';
 
 const area = () => screen.getByPlaceholderText('Ask…') as HTMLTextAreaElement;
 
+
 describe('PromptField', () => {
+  beforeEach(() => stubLayout('desktop'));
+
   it('submits the trimmed text on Enter and clears when uncontrolled', () => {
     const onSubmit = vi.fn();
     render(<PromptField onSubmit={onSubmit} />);
@@ -87,5 +92,37 @@ describe('PromptField', () => {
     const ref = React.createRef<HTMLTextAreaElement>();
     render(<PromptField ref={ref} />);
     expect(ref.current).toBe(area());
+  });
+
+  it('phone layout: Enter adds a line (not prevented, not submitted) and the send button submits', () => {
+    stubLayout('phone');
+    const onSubmit = vi.fn();
+    render(<PromptField onSubmit={onSubmit} defaultValue="hi" />);
+    const notPrevented = fireEvent.keyDown(area(), { key: 'Enter' });
+    expect(notPrevented).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(area()).toHaveValue('hi');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onSubmit).toHaveBeenCalledWith('hi');
+  });
+
+  it('desktop layout: Enter is default-prevented and submits', () => {
+    const onSubmit = vi.fn();
+    render(<PromptField onSubmit={onSubmit} defaultValue="hi" />);
+    expect(fireEvent.keyDown(area(), { key: 'Enter' })).toBe(false);
+    expect(onSubmit).toHaveBeenCalledWith('hi');
+  });
+
+  it('uses a fixed radius on phone and desktop, never the pill', () => {
+    const { container } = render(<PromptField />);
+    const wrapper = container.firstElementChild as HTMLElement;
+    expect(wrapper).toHaveClass('rounded-ds-2xl', 'desk:rounded-ds-xl');
+    expect(wrapper).not.toHaveClass('rounded-ds-pill');
+  });
+
+  it('keeps the button at the right end of the bar row, the hint pushed left', () => {
+    render(<PromptField hint="Enter to send" />);
+    expect(screen.getByText('Enter to send')).toHaveClass('mr-auto');
+    expect(screen.getByRole('button', { name: 'Send' }).parentElement).toHaveClass('desk:justify-end');
   });
 });

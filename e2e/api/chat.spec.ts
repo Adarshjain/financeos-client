@@ -114,6 +114,14 @@ test.describe('Chat API & Orchestrator', () => {
     expect(sqlTrace.success).toBe(true);
     expect(sqlTrace.rowCount).toBe(3);
     expect(sqlTrace.resultPreview).toContain('Grocery Spend');
+    expect(Array.isArray(sqlTrace.result.columns)).toBe(true);
+    expect(Array.isArray(sqlTrace.result.rows)).toBe(true);
+    for (const row of sqlTrace.result.rows) {
+      expect(Array.isArray(row)).toBe(true);
+      for (const cell of row) expect(typeof cell).toBe('string');
+    }
+    expect(typeof sqlTrace.result.totalRows).toBe('number');
+    expect(typeof sqlTrace.result.truncated).toBe('boolean');
 
     const finalEvent = streamRes.events.find((e) => e.event === 'final');
     expect(finalEvent).toBeDefined();

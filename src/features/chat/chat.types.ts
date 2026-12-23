@@ -47,6 +47,14 @@ export interface ChatBlocks {
   reportDraft?: ChatReportDraft;
 }
 
+/** What a step returned: a table of strings, at most 20 rows and 30 columns. */
+export interface ChatStepResult {
+  columns: string[];
+  rows: string[][];
+  totalRows: number;
+  truncated: boolean;
+}
+
 export interface ChatTrace {
   step: number;
   action: string;
@@ -58,6 +66,7 @@ export interface ChatTrace {
   error?: string;
   resultPreview?: string;
   label?: string;
+  result?: ChatStepResult | null;
 }
 
 export interface Message {

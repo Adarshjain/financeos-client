@@ -62,4 +62,69 @@ describe('StepList', () => {
     expect(screen.getByText('select 1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hide details' })).toBeInTheDocument();
   });
+  describe('result', () => {
+    const withResult: StepListStep[] = [
+      { id: 'a', label: 'Run the query', state: 'done', code: 'select 1', result: <span>Swiggy 1,200</span> },
+      { id: 'b', label: 'Total', state: 'done', result: <span>5,000</span> },
+      { id: 'c', label: 'Plain', state: 'done' },
+    ];
+
+    it('card: shows and hides the result behind its own toggle', () => {
+      render(<StepList variant="card" steps={withResult} showResultLabel="See rows" hideResultLabel="Close rows" />);
+      expect(screen.queryByText('Swiggy 1,200')).toBeNull();
+      fireEvent.click(screen.getAllByRole('button', { name: 'See rows' })[0]);
+      expect(screen.getByText('Swiggy 1,200')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close rows' }));
+      expect(screen.queryByText('Swiggy 1,200')).toBeNull();
+    });
+
+    it('card: defaults to Show result / Hide result', () => {
+      render(<StepList variant="card" steps={withResult} />);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Show result' })[0]);
+      expect(screen.getByRole('button', { name: 'Hide result' })).toBeInTheDocument();
+    });
+
+    it('card: the result and code toggles are independent', () => {
+      render(<StepList variant="card" steps={withResult} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+      expect(screen.getByText('select 1')).toBeInTheDocument();
+      expect(screen.queryByText('Swiggy 1,200')).toBeNull();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Show result' })[0]);
+      expect(screen.getByText('select 1')).toBeInTheDocument();
+      expect(screen.getByText('Swiggy 1,200')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
+      expect(screen.queryByText('select 1')).toBeNull();
+      expect(screen.getByText('Swiggy 1,200')).toBeInTheDocument();
+    });
+
+    it('card: controlled openResultIds reports changes and does not change itself', () => {
+      const onOpenResultIdsChange = vi.fn();
+      render(<StepList variant="card" steps={withResult} openResultIds={[]} onOpenResultIdsChange={onOpenResultIdsChange} />);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Show result' })[1]);
+      expect(onOpenResultIdsChange).toHaveBeenCalledWith(['b']);
+      expect(screen.queryByText('5,000')).toBeNull();
+    });
+
+    it('card: defaultOpenResultIds starts open', () => {
+      render(<StepList variant="card" steps={withResult} defaultOpenResultIds={['b']} />);
+      expect(screen.getByText('5,000')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Hide result' })).toBeInTheDocument();
+    });
+
+    it('card: the open result scrolls sideways inside the card', () => {
+      render(<StepList variant="card" steps={withResult} defaultOpenResultIds={['b']} />);
+      expect(screen.getByText('5,000').parentElement).toHaveClass('min-w-0', 'overflow-x-auto');
+    });
+
+    it('card: a step without a result has no result toggle', () => {
+      render(<StepList variant="card" steps={[withResult[2]]} />);
+      expect(screen.queryByRole('button')).toBeNull();
+    });
+
+    it('live: renders no result toggle or result', () => {
+      render(<StepList variant="live" steps={withResult} defaultOpenResultIds={['a']} />);
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(screen.queryByText('Swiggy 1,200')).toBeNull();
+    });
+  });
 });

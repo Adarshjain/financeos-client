@@ -6,14 +6,20 @@ export type FlowName =
   | 'dashboard.load'
   | 'account.open'
   | 'gmail.sync'
-  | 'statement.upload';
+  | 'statement.upload'
+  | 'chat.first_event'
+  | 'chat.turn';
 
 export type FlowOutcome = 'ok' | 'error' | 'empty';
 
 export const FLOW_TIMEOUT_MS = 2 * 60 * 1000;
 
 /** `startedAt` is a performance.now() reading when the flow began before this call (e.g. the navigation start). */
-export function startFlow(name: FlowName, startedAt: number = performance.now()): { end: (outcome: FlowOutcome) => void } {
+export function startFlow(
+  name: FlowName,
+  startedAt: number = performance.now(),
+  timeoutMs: number = FLOW_TIMEOUT_MS,
+): { end: (outcome: FlowOutcome, context?: Record<string, string>) => void } {
   const startedAtEpoch = Date.now() - Math.round(performance.now() - startedAt);
   let done = false;
 
@@ -23,10 +29,10 @@ export function startFlow(name: FlowName, startedAt: number = performance.now())
       ? undefined
       : setTimeout(() => {
           done = true;
-        }, FLOW_TIMEOUT_MS);
+        }, timeoutMs);
 
   return {
-    end(outcome) {
+    end(outcome, context) {
       if (done) return;
       done = true;
       clearTimeout(timer);
@@ -36,7 +42,7 @@ export function startFlow(name: FlowName, startedAt: number = performance.now())
       try {
         faro.api.pushMeasurement(
           { type: 'flow', values: { duration_ms: durationMs } },
-          { context: { flow: name, outcome } },
+          { context: { ...context, flow: name, outcome } },
         );
         if (isTracingLoaded()) {
           const otel = faro.api.getOTEL();

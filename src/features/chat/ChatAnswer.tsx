@@ -14,6 +14,7 @@ import { answerText, type AssistantRecord, metaLine, stepLabel, stepMeta } from 
 import { ChatChartCard } from './ChatChartCard';
 import { ChatMarkdown } from './ChatMarkdown';
 import { ChatReportDraftSlot } from './ChatReportDraftSlot';
+import { ChatStepResultTable } from './ChatStepResultTable';
 import { ChatTableCard } from './ChatTableCard';
 import { copyText } from './copyText';
 import { CHAT_BUSY_MESSAGE } from './useConversation';
@@ -50,6 +51,7 @@ function cardSteps(record: AssistantRecord): StepListStep[] {
     state: s.success === false ? 'failed' : 'done',
     detail: s.success === false ? s.error : undefined,
     code: s.detail ?? undefined,
+    result: s.result && s.result.columns.length > 0 && s.result.rows.length > 0 ? <ChatStepResultTable result={s.result} /> : undefined,
   }));
 }
 
@@ -149,7 +151,7 @@ export function ChatAnswer({ record, conversationId, last, busy, onSend, onAskAg
               </div>
             ) : null}
           </div>
-          {stepsOpen ? <StepList variant="card" steps={cardSteps(record)} showCodeLabel="Show query" hideCodeLabel="Hide query" /> : null}
+          {stepsOpen ? <StepList variant="card" steps={cardSteps(record)} showCodeLabel="Show query" hideCodeLabel="Hide query" showResultLabel="Show result" hideResultLabel="Hide result" /> : null}
         </div>
       ) : null}
 

@@ -113,6 +113,36 @@ describe('meta line and steps', () => {
     expect(screen.queryByText('Queried your transactions')).toBeNull();
   });
 
+  const result = { columns: ['Merchant', 'Total'], rows: [['Swiggy', '5,000'], ['Amazon', '12,000']], totalRows: 2, truncated: false };
+
+  it('offers Show result for a step with data and reveals its cells, next to Show query', () => {
+    setup({ steps: [{ ...step, result }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Show steps' }));
+    expect(screen.queryByText('Swiggy')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show result' }));
+    expect(screen.getAllByText('Swiggy').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('12,000').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Showing/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show query' }));
+    expect(screen.getByText('SELECT 1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide result' }));
+    expect(screen.queryByText('Swiggy')).toBeNull();
+  });
+
+  it('says how many rows are shown when the result was cut', () => {
+    setup({ steps: [{ ...step, result: { ...result, totalRows: 1284, truncated: true } }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Show steps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show result' }));
+    expect(screen.getByText('Showing 2 of 1,284 rows')).toBeInTheDocument();
+  });
+
+  it('has no result toggle for a step without a result or with an empty one', () => {
+    setup({ steps: [step, { ...step, result: null }, { ...step, result: { columns: ['A'], rows: [], totalRows: 0, truncated: false } }, { ...step, result: { columns: [], rows: [], totalRows: 0, truncated: false } }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Show steps' }));
+    expect(screen.queryByRole('button', { name: 'Show result' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Show query' })).toHaveLength(4);
+  });
+
   it('shows a failed step with its error', () => {
     setup({ steps: [{ ...step, success: false, error: 'Column x does not exist' }] });
     fireEvent.click(screen.getByRole('button', { name: 'Show steps' }));

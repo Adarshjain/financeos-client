@@ -3,6 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const notify = vi.hoisted(() => vi.fn());
 vi.mock('./chatNotifications', () => ({ notifyChatComplete: notify }));
+const flowMock = vi.hoisted(() => {
+  const ends: Array<{ name: string; outcome: string; context?: Record<string, string> }> = [];
+  const start = vi.fn((name: string) => ({
+    end: (outcome: string, context?: Record<string, string>) => {
+      ends.push({ name, outcome, context });
+    },
+  }));
+  return { ends, start };
+});
+vi.mock('@/lib/observability/flow', () => ({ startFlow: flowMock.start }));
 vi.mock('@/lib/browserNotifications', () => ({ ensureNotificationPermission: vi.fn() }));
 
 import type { Conversation } from './conversation.types';
@@ -44,6 +54,8 @@ beforeEach(() => {
 afterEach(() => {
   fetchMock.mockReset();
   notify.mockClear();
+  flowMock.ends.length = 0;
+  flowMock.start.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -99,6 +111,52 @@ describe('useConversation', () => {
     await waitFor(() =>
       expect(result.current.records[1]).toMatchObject({ status: 'running', statusText: 'Working', steps: [{ action: 'calc' }] }),
     );
+  });
+
+  describe('a streamed step result', () => {
+    const stepsAfter = async (trace: unknown) => {
+      fetchMock.mockResolvedValueOnce(streamOf([sse('conversation', { id: 'c1' }), sse('trace', trace), sse('final', { answer: 'ok', messageId: 'm2' })]));
+      const { result } = renderHook(() => useConversation());
+      await act(() => result.current.send('q'));
+      expect(result.current.busy).toBe(false);
+      return (result.current.records[1] as unknown as { steps: Array<Record<string, unknown> | null> }).steps;
+    };
+    const base = { action: 'run_sql', summary: 's', success: true };
+
+    it('keeps a well-formed result', async () => {
+      const result = { columns: ['a'], rows: [['1']], totalRows: 1, truncated: false };
+      expect((await stepsAfter({ ...base, result }))[0]).toMatchObject({ result });
+    });
+
+    it.each([
+      ['a cell that is an object', { columns: ['a'], rows: [[{}]] }],
+      ['a cell that is a number', { columns: ['a'], rows: [[1]] }],
+      ['a column name that is a number', { columns: [1], rows: [['x']] }],
+    ])('drops the result but keeps the step for %s', async (_name, result) => {
+      const step = (await stepsAfter({ ...base, result }))[0];
+      expect(step).toMatchObject({ action: 'run_sql' });
+      expect(step).not.toHaveProperty('result');
+    });
+
+    it.each([
+      ['a missing totalRows', { columns: ['a'], rows: [['1']], truncated: false }],
+      ['a non-numeric totalRows', { columns: ['a'], rows: [['1']], totalRows: 'x', truncated: false }],
+      ['a non-boolean truncated', { columns: ['a'], rows: [['1']], totalRows: 1, truncated: 'no' }],
+    ])('drops the result but keeps the step for %s', async (_name, result) => {
+      const step = (await stepsAfter({ ...base, result }))[0];
+      expect(step).toMatchObject({ action: 'run_sql' });
+      expect(step).not.toHaveProperty('result');
+    });
+
+    it('treats a null result as no result', async () => {
+      const step = (await stepsAfter({ ...base, result: null }))[0];
+      expect(step).toMatchObject({ action: 'run_sql' });
+      expect(step).not.toHaveProperty('result');
+    });
+
+    it('does not throw on a trace with no payload', async () => {
+      expect(await stepsAfter(null)).toEqual([null]);
+    });
   });
 
   it('sends follow-ups with the conversation id and treats clarify answers as plain sends', async () => {
@@ -358,5 +416,194 @@ describe('useConversation', () => {
     });
     await act(() => result.current.send('again'));
     expect(lastBody().conversationId).toBe('c9');
+  });
+  describe('step results', () => {
+    const good = { columns: ['Merchant'], rows: [['Swiggy']], totalRows: 1, truncated: false };
+
+    it('maps the result of stored steps and drops malformed ones', () => {
+      const initial: Conversation = {
+        id: 'c9',
+        title: 'Old',
+        createdAt: '',
+        updatedAt: '',
+        messages: [
+          {
+            id: 'm2',
+            role: 'ASSISTANT',
+            createdAt: '',
+            draftResult: null,
+            answer: {
+              answer: 'hello',
+              status: 'COMPLETE',
+              steps: [
+                { action: 'run_sql', summary: 'a', result: good },
+                { action: 'run_sql', summary: 'b', result: 'nope' },
+                { action: 'run_sql', summary: 'c', result: { columns: 'x', rows: [] } },
+                { action: 'run_sql', summary: 'd', result: { columns: ['A'], rows: ['x'] } },
+                { action: 'run_sql', summary: 'e' },
+              ] as never,
+            },
+          },
+        ],
+      };
+      const { result } = renderHook(() => useConversation({ initial }));
+      const steps = (result.current.records[0] as { steps: { result?: unknown }[] }).steps;
+      expect(steps[0].result).toEqual(good);
+      expect(steps.slice(1).map((s) => s.result)).toEqual([undefined, undefined, undefined, undefined]);
+    });
+  });
+
+  describe('chat timing', () => {
+    const turnEnds = () => flowMock.ends.filter((e) => e.name === 'chat.turn');
+    const firstEnds = () => flowMock.ends.filter((e) => e.name === 'chat.first_event');
+
+    it('ends first_event once with ok and turn ok with steps and server_ms on final', async () => {
+      fetchMock.mockResolvedValue(streamOf(happy));
+      const { result } = renderHook(() => useConversation());
+      await act(async () => {
+        await result.current.send('hi');
+      });
+      expect(flowMock.start).toHaveBeenCalledWith('chat.first_event', undefined, 6 * 60 * 1000);
+      expect(flowMock.start).toHaveBeenCalledWith('chat.turn', undefined, 6 * 60 * 1000);
+      expect(firstEnds()).toEqual([{ name: 'chat.first_event', outcome: 'ok', context: undefined }]);
+      expect(turnEnds()).toEqual([
+        { name: 'chat.turn', outcome: 'ok', context: { steps: '1', server_ms: '1200' } },
+      ]);
+    });
+
+    it('ends turn with error on an error event and closes first_event', async () => {
+      fetchMock.mockResolvedValue(streamOf([sse('error', { message: 'boom' })]));
+      const { result } = renderHook(() => useConversation());
+      await act(async () => {
+        await result.current.send('hi');
+      });
+      expect(turnEnds().map((e) => e.outcome)).toEqual(['error']);
+      expect(firstEnds().map((e) => e.outcome)).toEqual(['ok']);
+    });
+
+    it('ends both with error on a non-OK response', async () => {
+      fetchMock.mockResolvedValue(new Response('{}', { status: 429 }));
+      const { result } = renderHook(() => useConversation());
+      await act(async () => {
+        await result.current.send('hi');
+      });
+      expect(turnEnds().map((e) => e.outcome)).toEqual(['error']);
+      expect(firstEnds().map((e) => e.outcome)).toEqual(['error']);
+    });
+
+    it('ends turn with error when the stream ends without a final', async () => {
+      fetchMock.mockResolvedValue(streamOf([sse('conversation', { id: 'c1' })]));
+      const { result } = renderHook(() => useConversation());
+      await act(async () => {
+        await result.current.send('hi');
+      });
+      expect(turnEnds().map((e) => e.outcome)).toEqual(['error']);
+    });
+
+    it('records no turn when the user presses Stop', async () => {
+      let push!: (t: string) => void;
+      fetchMock.mockImplementation((_u: string, init: RequestInit) => {
+        const s = openStream(init.signal as AbortSignal);
+        push = s.push;
+        return Promise.resolve(s.res);
+      });
+      const { result } = renderHook(() => useConversation());
+      let p!: Promise<boolean>;
+      act(() => {
+        p = result.current.send('hi');
+      });
+      await waitFor(() => expect(push).toBeDefined());
+      await act(async () => {
+        push(sse('conversation', { id: 'c1' }));
+      });
+      await waitFor(() => expect(firstEnds()).toHaveLength(1));
+      act(() => result.current.stop());
+      await act(async () => {
+        await p;
+      });
+      expect(turnEnds()).toEqual([]);
+    });
+
+    it('ends both flows with error when the response has no body', async () => {
+      fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+      const { result } = renderHook(() => useConversation());
+      await act(async () => {
+        await result.current.send('hi');
+      });
+      expect(turnEnds().map((e) => e.outcome)).toEqual(['error']);
+      expect(firstEnds().map((e) => e.outcome)).toEqual(['error']);
+    });
+
+    it('starts fresh flows for a second turn and ends each handle once', async () => {
+      fetchMock.mockImplementation(() => Promise.resolve(streamOf(happy)));
+      const { result } = renderHook(() => useConversation());
+      await act(async () => {
+        await result.current.send('one');
+      });
+      await act(async () => {
+        await result.current.send('two');
+      });
+      expect(flowMock.start).toHaveBeenCalledTimes(4);
+      expect(turnEnds()).toHaveLength(2);
+      expect(firstEnds()).toHaveLength(2);
+    });
+
+    it('records nothing when Stop comes before the first event', async () => {
+      fetchMock.mockImplementation((_u: string, init: RequestInit) => Promise.resolve(openStream(init.signal as AbortSignal).res));
+      const { result } = renderHook(() => useConversation());
+      let p!: Promise<boolean>;
+      act(() => {
+        p = result.current.send('hi');
+      });
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      act(() => result.current.stop());
+      await act(async () => {
+        await p;
+      });
+      expect(flowMock.ends).toEqual([]);
+    });
+
+    it('sets server_ms to 0 for a zero duration and omits it when missing', async () => {
+      fetchMock.mockResolvedValueOnce(streamOf([sse('final', { answer: 'a', durationMs: 0, messageId: 'm1' })]));
+      fetchMock.mockResolvedValueOnce(streamOf([sse('final', { answer: 'b', messageId: 'm2' })]));
+      const { result } = renderHook(() => useConversation());
+      await act(async () => {
+        await result.current.send('one');
+      });
+      await act(async () => {
+        await result.current.send('two');
+      });
+      expect(turnEnds().map((e) => e.context)).toEqual([
+        { steps: '0', server_ms: '0' },
+        { steps: '0' },
+      ]);
+    });
+
+    it('records nothing and stays stopped when Stop lands during a non-OK body read', async () => {
+      fetchMock.mockImplementation((_u: string, init: RequestInit) =>
+        Promise.resolve({
+          ok: false,
+          status: 500,
+          body: {},
+          json: () =>
+            new Promise((_res, rej) =>
+              (init.signal as AbortSignal).addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))),
+            ),
+        }),
+      );
+      const { result } = renderHook(() => useConversation());
+      let p!: Promise<boolean>;
+      act(() => {
+        p = result.current.send('hi');
+      });
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      act(() => result.current.stop());
+      await act(async () => {
+        await p;
+      });
+      expect(flowMock.ends).toEqual([]);
+      expect((result.current.records[1] as { status: string }).status).toBe('STOPPED');
+      expect(notify).not.toHaveBeenCalled();
+    });
   });
 });

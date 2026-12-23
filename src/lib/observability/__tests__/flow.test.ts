@@ -51,4 +51,28 @@ describe('startFlow', () => {
     f.end('ok');
     expect(push).not.toHaveBeenCalled();
   });
+  it('records a flow ended after 3 minutes when given a 6 minute limit', () => {
+    const f = startFlow('chat.turn', undefined, 6 * 60 * 1000);
+    vi.advanceTimersByTime(3 * 60 * 1000);
+    f.end('ok');
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+  it('drops a flow ended after 3 minutes with the default limit', () => {
+    const f = startFlow('chat.turn');
+    vi.advanceTimersByTime(3 * 60 * 1000);
+    f.end('ok');
+    expect(push).not.toHaveBeenCalled();
+  });
+  it('merges extra context with flow and outcome', () => {
+    const f = startFlow('chat.turn');
+    f.end('error', { steps: '2', server_ms: '900' });
+    expect(push.mock.calls[0][1]).toEqual({
+      context: { flow: 'chat.turn', outcome: 'error', steps: '2', server_ms: '900' },
+    });
+  });
+  it('keeps the real flow name and outcome when context tries to override them', () => {
+    const f = startFlow('chat.turn');
+    f.end('ok', { flow: 'x', outcome: 'y' });
+    expect(push.mock.calls[0][1]).toEqual({ context: { flow: 'chat.turn', outcome: 'ok' } });
+  });
 });

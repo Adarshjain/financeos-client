@@ -126,6 +126,12 @@ test.describe('Chat history API', () => {
     expect(payload.status).toBe('COMPLETE');
     expect(payload.steps).toHaveLength(1);
     expect(payload.steps[0]).toMatchObject({ action: 'run_sql', rowCount: 2, success: true, label: trace.label });
+    const stored = payload.steps[0].result;
+    expect(stored.columns).toHaveLength(2);
+    expect(stored.rows).toHaveLength(2);
+    expect(stored.totalRows).toBe(2);
+    expect(stored.truncated).toBe(false);
+    expect(stored.rows.flat()).toContain('Hist Spend 1');
     expect(got.data.messages[1].draftResult).toBeNull();
   });
 

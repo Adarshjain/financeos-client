@@ -4,6 +4,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithQuery as render } from '@/test/renderWithQuery';
+import { stubLayout } from '@/test/stubLayout';
 
 import type { ChatRecord, Conversation, ConversationSummary } from './conversation.types';
 
@@ -50,6 +51,8 @@ const stored: Conversation = { id: 'c1', title: 'Spend', createdAt: '', updatedA
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Desktop layout: Enter submits there (phone layout adds a line).
+  stubLayout('desktop');
   nav.pathname = '/chat';
   convo.state = { records: [], busy: false, conversationId: null, title: null };
   convo.send.mockResolvedValue(undefined);
