@@ -119,6 +119,9 @@ export function DsIndexScreen() {
           <ListRow asChild title="Reports" subtitle="/reports" chevron>
             <Link href="/reports" />
           </ListRow>
+          <ListRow asChild title="Wrapped" subtitle="/reports/wrapped" chevron>
+            <Link href="/reports/wrapped" />
+          </ListRow>
           <ListRow asChild title="New report" subtitle="/reports/new" chevron>
             <Link href="/reports/new" />
           </ListRow>

@@ -3,6 +3,7 @@ import { unstable_rethrow } from 'next/navigation';
 
 import type { AccountSuggestions } from '@/features/accounts/list/suggestionsModel';
 import type { Conversation, ConversationSummary, DraftResult } from '@/features/chat/conversation.types';
+import type { WrappedResponse } from '@/features/reports/wrapped/wrapped.types';
 import type { Account, Cardholder } from '@/lib/account.types';
 import { ApiError } from '@/lib/api/client';
 import { serverApi } from '@/lib/api/server';
@@ -776,6 +777,10 @@ export const reportsApi = {
       params: { path: { id }, query: { page: options?.page, size: options?.size } },
     });
     return asReportData(data);
+  },
+  wrapped: async (year?: number): Promise<WrappedResponse> => {
+    const { data } = await serverApi.GET('/api/v1/reports/wrapped', { params: { query: { year } } });
+    return data!;
   },
 };
 

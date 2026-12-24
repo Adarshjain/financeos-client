@@ -174,7 +174,8 @@
       "getById",
       "getDatasource",
       "list",
-      "runSaved"
+      "runSaved",
+      "wrapped"
     ],
     "rewardsApi": [
       "getAccountConfig",

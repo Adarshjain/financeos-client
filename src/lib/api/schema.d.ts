@@ -4714,6 +4714,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/wrapped": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["wrapped"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{id}": {
         parameters: {
             query?: never;
@@ -12991,6 +13007,84 @@ export interface components {
             /** Format: uuid */
             reportId?: string | null;
             title?: string | null;
+        };
+        WrappedAccount: {
+            /** Format: uuid */
+            accountId: string;
+            amount: number;
+            /** Format: int64 */
+            count: number;
+            name: string;
+            type: string;
+        };
+        WrappedCategory: {
+            amount: number;
+            /** Format: int64 */
+            count: number;
+            key?: string | null;
+            name: string;
+        };
+        WrappedDay: {
+            amount: number;
+            /** Format: int64 */
+            count: number;
+            /** Format: date */
+            date: string;
+        };
+        WrappedMonth: {
+            amount: number;
+            /** Format: int64 */
+            count: number;
+            /** Format: int32 */
+            month: number;
+        };
+        WrappedMovement: {
+            amount: number;
+            /** Format: int64 */
+            count: number;
+        };
+        WrappedPayment: {
+            accountName?: string | null;
+            amount: number;
+            categoryName?: string | null;
+            /** Format: date */
+            date: string;
+            label?: string | null;
+            /** Format: uuid */
+            transactionId: string;
+        };
+        WrappedResponse: {
+            accounts: components["schemas"]["WrappedAccount"][];
+            biggestDays: components["schemas"]["WrappedDay"][];
+            biggestPayments: components["schemas"]["WrappedPayment"][];
+            cardBills: components["schemas"]["WrappedMovement"];
+            categories: components["schemas"]["WrappedCategory"][];
+            moneyIn: components["schemas"]["WrappedCategory"][];
+            moneyInTotal: number;
+            months: components["schemas"]["WrappedMonth"][];
+            selfTransfers: components["schemas"]["WrappedMovement"];
+            setAside: components["schemas"]["WrappedCategory"][];
+            spend: components["schemas"]["WrappedSpend"];
+            weekdays: components["schemas"]["WrappedWeekday"][];
+            /** Format: int32 */
+            year: number;
+            years: number[];
+        };
+        WrappedSpend: {
+            average: number;
+            /** Format: int64 */
+            count: number;
+            median: number;
+            net: number;
+            refunds: number;
+            total: number;
+        };
+        WrappedWeekday: {
+            amount: number;
+            /** Format: int64 */
+            count: number;
+            /** Format: int32 */
+            weekday: number;
         };
     };
     responses: never;
@@ -24202,6 +24296,37 @@ export interface operations {
                 };
                 content: {
                     "text/csv": Blob;
+                };
+            };
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    wrapped: {
+        parameters: {
+            query?: {
+                year?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WrappedResponse"];
                 };
             };
             /** @description Error response */

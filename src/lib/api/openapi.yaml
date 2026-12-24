@@ -10062,6 +10062,31 @@ paths:
           description: Error response
       tags:
       - kpi-underlying-controller
+  /api/v1/reports/wrapped:
+    get:
+      operationId: wrapped
+      parameters:
+      - in: query
+        name: year
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/WrappedResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Error response
+      tags:
+      - wrapped-report-controller
   /api/v1/reports/{id}:
     delete:
       operationId: deleteReport
@@ -32121,3 +32146,214 @@ components:
       - id
       - kind
       - layout
+    WrappedAccount:
+      type: object
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        amount:
+          type: number
+        count:
+          type: integer
+          format: int64
+        name:
+          type: string
+        type:
+          type: string
+      required:
+      - accountId
+      - amount
+      - count
+      - name
+      - type
+    WrappedCategory:
+      type: object
+      properties:
+        amount:
+          type: number
+        count:
+          type: integer
+          format: int64
+        key:
+          type: string
+          nullable: true
+          x-nullable: true
+        name:
+          type: string
+      required:
+      - amount
+      - count
+      - name
+    WrappedDay:
+      type: object
+      properties:
+        amount:
+          type: number
+        count:
+          type: integer
+          format: int64
+        date:
+          type: string
+          format: date
+      required:
+      - amount
+      - count
+      - date
+    WrappedMonth:
+      type: object
+      properties:
+        amount:
+          type: number
+        count:
+          type: integer
+          format: int64
+        month:
+          type: integer
+          format: int32
+      required:
+      - amount
+      - count
+      - month
+    WrappedMovement:
+      type: object
+      properties:
+        amount:
+          type: number
+        count:
+          type: integer
+          format: int64
+      required:
+      - amount
+      - count
+    WrappedPayment:
+      type: object
+      properties:
+        accountName:
+          type: string
+          nullable: true
+          x-nullable: true
+        amount:
+          type: number
+        categoryName:
+          type: string
+          nullable: true
+          x-nullable: true
+        date:
+          type: string
+          format: date
+        label:
+          type: string
+          nullable: true
+          x-nullable: true
+        transactionId:
+          type: string
+          format: uuid
+      required:
+      - amount
+      - date
+      - transactionId
+    WrappedResponse:
+      type: object
+      properties:
+        accounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/WrappedAccount"
+        biggestDays:
+          type: array
+          items:
+            $ref: "#/components/schemas/WrappedDay"
+        biggestPayments:
+          type: array
+          items:
+            $ref: "#/components/schemas/WrappedPayment"
+        cardBills:
+          $ref: "#/components/schemas/WrappedMovement"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/WrappedCategory"
+        moneyIn:
+          type: array
+          items:
+            $ref: "#/components/schemas/WrappedCategory"
+        moneyInTotal:
+          type: number
+        months:
+          type: array
+          items:
+            $ref: "#/components/schemas/WrappedMonth"
+        selfTransfers:
+          $ref: "#/components/schemas/WrappedMovement"
+        setAside:
+          type: array
+          items:
+            $ref: "#/components/schemas/WrappedCategory"
+        spend:
+          $ref: "#/components/schemas/WrappedSpend"
+        weekdays:
+          type: array
+          items:
+            $ref: "#/components/schemas/WrappedWeekday"
+        year:
+          type: integer
+          format: int32
+        years:
+          type: array
+          items:
+            type: integer
+            format: int32
+      required:
+      - accounts
+      - biggestDays
+      - biggestPayments
+      - cardBills
+      - categories
+      - moneyIn
+      - moneyInTotal
+      - months
+      - selfTransfers
+      - setAside
+      - spend
+      - weekdays
+      - year
+      - years
+    WrappedSpend:
+      type: object
+      properties:
+        average:
+          type: number
+        count:
+          type: integer
+          format: int64
+        median:
+          type: number
+        net:
+          type: number
+        refunds:
+          type: number
+        total:
+          type: number
+      required:
+      - average
+      - count
+      - median
+      - net
+      - refunds
+      - total
+    WrappedWeekday:
+      type: object
+      properties:
+        amount:
+          type: number
+        count:
+          type: integer
+          format: int64
+        weekday:
+          type: integer
+          format: int32
+      required:
+      - amount
+      - count
+      - weekday

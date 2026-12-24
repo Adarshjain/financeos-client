@@ -11,6 +11,9 @@ export const REPORTS_HREF = appHref('/reports');
 /** The Dashboards tab. */
 export const DASHBOARDS_HREF = appHref('/dashboards');
 
+/** The Wrapped tab: the year in review. */
+export const WRAPPED_HREF = appHref('/reports/wrapped');
+
 /** The example question on the Ask instead card. */
 export const ASK_EXAMPLE = 'dining spend per month on Regalia, this year';
 
