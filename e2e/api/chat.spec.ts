@@ -4,6 +4,7 @@ import {
   streamChat,
 } from '../fixtures/chat';
 import { llmCalls, resetLlm, setLlmMode } from '../fixtures/control';
+import { istToday } from '../fixtures/dates';
 import { createBankAccount, createCreditCard } from '../fixtures/seed/accounts';
 import {
   createBroker,
@@ -12,8 +13,9 @@ import {
   generateYahooSymbol,
   trade,
 } from '../fixtures/seed/investments';
+import { ingestCardStatement } from '../fixtures/seed/nav';
 import { createRewardRule as createRewardRule, spend } from '../fixtures/seed/rewards';
-import { createTransactions } from '../fixtures/seed/transactions';
+import { createTransaction, createTransactions } from '../fixtures/seed/transactions';
 import { newUser, secondUser } from '../fixtures/tenancy';
 import { expect, test } from '../fixtures/test';
 
@@ -596,4 +598,147 @@ test.describe('Chat API & Orchestrator', () => {
     expect(finalEvent.blocks.reportDraft.mode).toBe('create');
   });
 
+  test('13. fromStep + groupBy: one table per distinct value with second-line fields and verbatim numbers', async ({
+    request,
+  }) => {
+    const user = await newUser(request, 'chat-fromstep');
+    await resetLlm(user.api);
+
+    const alpha = await createBankAccount(user.api, { name: 'Chat Alpha' });
+    const beta = await createBankAccount(user.api, { name: 'Chat Beta' });
+    await createTransactions(user.api, alpha.id, 2, { amounts: [-5000, -2000], descriptionPrefix: 'ALPHA STORE' });
+    await createTransactions(user.api, beta.id, 1, { amounts: [-3000], descriptionPrefix: 'BETA STORE' });
+
+    await scriptChat(user.api, [
+      {
+        action: 'run_sql',
+        sql: `SELECT a.name AS account_name, t.description, t.amount, TO_CHAR(t.transaction_date, 'DD Mon YYYY') AS txn_date
+              FROM V_CHAT_TRANSACTIONS t JOIN V_CHAT_ACCOUNTS a ON a.id = t.account_id
+              ORDER BY a.name, t.amount DESC`,
+      },
+      {
+        action: 'final_answer',
+        answer: 'One table per account.',
+        blocks: JSON.stringify({
+          tables: [
+            {
+              fromStep: 1,
+              groupBy: 'account_name',
+              columns: [
+                { key: 'description', label: 'Description', subKeys: ['txn_date', 'account_name'] },
+                { key: 'amount', label: 'Amount', align: 'right', format: 'inr' },
+              ],
+            },
+          ],
+        }),
+      },
+    ]);
+
+    const res = await streamChat(user.cookie, [{ role: 'user', content: 'Spend per account' }]);
+    expect(res.status).toBe(200);
+    const tables = res.events.find((e) => e.event === 'final')?.data.blocks?.tables;
+    expect(tables.map((t: { title: string }) => t.title)).toEqual(['Chat Alpha', 'Chat Beta']);
+    for (const table of tables) {
+      expect(table.columns.map((c: { key: string }) => c.key)).toEqual(['description', 'amount']);
+      expect(table.columns[0].subKey).toBe('description__sub');
+      expect(table.columns[1].subKey).toBeUndefined();
+    }
+    expect(tables[0].rows.map((r: { amount: number }) => r.amount)).toEqual([5000, 2000]);
+    expect(tables[0].rows.map((r: { description: string }) => r.description)).toEqual(['ALPHA STORE 1', 'ALPHA STORE 2']);
+    expect(tables[1].rows.map((r: { amount: number }) => r.amount)).toEqual([3000]);
+    expect(tables[0].rows[0].description__sub).toMatch(/^\d{2} \w{3} \d{4} · Chat Alpha$/);
+    expect(tables[1].rows[0].description__sub).toMatch(/^\d{2} \w{3} \d{4} · Chat Beta$/);
+  });
+
+  test('14. Billing cycle per card: rows are the latest statement lines, not the date range', async ({ request }) => {
+    test.slow();
+    const user = await newUser(request, 'chat-cycle');
+    await resetLlm(user.api);
+
+    const alpha = await createCreditCard(user.api, { name: 'Alpha Card', last4: '1111' });
+    const beta = await createCreditCard(user.api, { name: 'Beta Card', last4: '2222' });
+    await ingestCardStatement(user.api, alpha.id, '1111', [
+      { date: istToday(-20), description: 'ALPHA STORE', debit: 4000 },
+      { date: istToday(-15), description: 'ALPHA FUEL', debit: 2000 },
+      { date: istToday(-12), description: 'ALPHA SNACKS', debit: 500 },
+    ]);
+    await ingestCardStatement(user.api, beta.id, '2222', [{ date: istToday(-18), description: 'BETA STORE', debit: 3000 }]);
+    // Dated inside the period but on no statement.
+    await createTransaction(user.api, alpha.id, { amount: -7000, date: istToday(-10), description: 'OFF STATEMENT STORE' });
+
+    await scriptChat(user.api, [
+      {
+        action: 'run_sql',
+        sql: `WITH latest AS (
+                SELECT s.id, s.account_id, s.account_name, s.period_start, s.period_end,
+                       ROW_NUMBER() OVER (PARTITION BY s.account_id ORDER BY s.period_end DESC) AS rn
+                FROM v_chat_statements s
+                JOIN v_chat_accounts a ON a.id = s.account_id
+                WHERE s.statement_type = 'credit_card' AND a.closed_on IS NULL
+                  AND (s.verdict IS NULL OR s.verdict <> 'REJECTED')
+              ), lines AS (
+                SELECT l.account_name AS card, l.period_start, l.period_end,
+                       COALESCE(t.description, t.sourced_description) AS description,
+                       t.amount, t.transaction_date,
+                       ROW_NUMBER() OVER (PARTITION BY l.account_id ORDER BY t.amount DESC, t.transaction_date DESC) AS pos
+                FROM latest l
+                JOIN v_chat_statement_transactions st ON st.statement_id = l.id
+                JOIN v_chat_transactions t ON t.id = st.transaction_id
+                WHERE l.rn = 1 AND t.direction = 'DEBIT' AND t.amount > 1000
+              )
+              SELECT card, description, amount, TO_CHAR(transaction_date, 'DD Mon YYYY') AS txn_date,
+                     TO_CHAR(period_start, 'DD Mon') || ' to ' || TO_CHAR(period_end, 'DD Mon YYYY') AS cycle
+              FROM lines WHERE pos <= 10 ORDER BY card, amount DESC`,
+      },
+      {
+        action: 'final_answer',
+        answer: 'Your last billing cycle, card by card.',
+        blocks: JSON.stringify({
+          tables: [
+            {
+              fromStep: 1,
+              groupBy: 'card',
+              columns: [
+                { key: 'description', label: 'Description', subKeys: ['txn_date', 'card'] },
+                { key: 'amount', label: 'Amount', align: 'right', format: 'inr' },
+              ],
+            },
+          ],
+        }),
+      },
+    ]);
+
+    const res = await streamChat(user.cookie, [{ role: 'user', content: 'Largest spends of each card last cycle' }]);
+    expect(res.status).toBe(200);
+    const tables = res.events.find((e) => e.event === 'final')?.data.blocks?.tables;
+    expect(tables.map((t: { title: string }) => t.title)).toEqual(['Alpha Card', 'Beta Card']);
+    expect(tables[0].rows.map((r: { amount: number }) => r.amount)).toEqual([4000, 2000]);
+    expect(tables[0].rows[0].description).toContain('ALPHA STORE');
+    expect(tables[0].rows[1].description).toContain('ALPHA FUEL');
+    expect(tables[1].rows.map((r: { amount: number }) => r.amount)).toEqual([3000]);
+    expect(tables[1].rows[0].description).toContain('BETA STORE');
+    expect(JSON.stringify(tables)).not.toContain('OFF STATEMENT STORE');
+  });
+
+  test('15. Out of time with fetched rows: the rows come back as a table', async ({ request }) => {
+    test.slow();
+    const user = await newUser(request, 'chat-deadline-rows');
+    await resetLlm(user.api);
+
+    const acc = await createBankAccount(user.api, { name: 'Chat Slow Bank' });
+    await createTransactions(user.api, acc.id, 2, { amounts: [-100, -200], descriptionPrefix: 'ALPHA STORE' });
+
+    await scriptChat(user.api, [
+      { action: 'run_sql', sql: 'SELECT description, amount FROM V_CHAT_TRANSACTIONS ORDER BY amount' },
+      { delayMs: 22000, action: 'call_tool', tool: 'calc', args: { expression: '1+1' } },
+    ]);
+
+    const res = await streamChat(user.cookie, [{ role: 'user', content: 'Slow question with rows' }]);
+    expect(res.status).toBe(200);
+    expect(res.events.find((e) => e.event === 'error')).toBeUndefined();
+    const final = res.events.find((e) => e.event === 'final')?.data;
+    expect(final.answer).toMatch(/^I ran out of time before I could write this up\./);
+    expect(final.blocks.tables).toHaveLength(1);
+    expect(final.blocks.tables[0].rows.map((r: { amount: number }) => r.amount)).toEqual([100, 200]);
+  });
 });

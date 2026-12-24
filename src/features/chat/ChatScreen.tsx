@@ -4,7 +4,9 @@ import { usePathname } from 'next/navigation';
 import React from 'react';
 
 import { cn } from '@/components/ds/cn';
+import { Dialog } from '@/components/ds/Dialog/Dialog';
 import { MessageBubble } from '@/components/ds/MessageBubble/MessageBubble';
+import { isPhoneLayout } from '@/components/ds/phoneLayout';
 import { PromptField } from '@/components/ds/PromptField/PromptField';
 import { showToast } from '@/components/ds/Toast/Toast';
 import { areaCrumb, crumbMap } from '@/features/shell/navigation';
@@ -17,9 +19,10 @@ import { useAppRouter } from '@/lib/useAppRouter';
 
 import { ChatAnswer } from './ChatAnswer';
 import { UNTITLED_CHAT, withNewChat, withoutChat, withQuestion, withTitle } from './chatHistoryModel';
-import { ChatHistoryPane } from './ChatHistoryPane';
+import { ChatHistoryPane, KEPT_NOTE } from './ChatHistoryPane';
 import type { Conversation, ConversationSummary } from './conversation.types';
 import { deleteConversation, renameConversation } from './conversationActions';
+import { useRecentCollapsed } from './RecentCollapsedProvider';
 import { useConversation } from './useConversation';
 
 export interface ChatScreenProps {
@@ -35,8 +38,8 @@ export interface ChatScreenProps {
 
 const CHAT_HREF = appHref('/chat');
 const REPORTS_HREF = appHref('/reports');
-/** Every column child stops at the thread width on desktop. */
-const COLUMN = 'desk:w-full desk:max-w-container-md';
+/** Every column child fills the width beside the pane on desktop. */
+const COLUMN = 'desk:w-full';
 
 /**
  * One chat page. Going to a new chat from an open one (the +, Back, deleting the open chat) lands on the same page
@@ -143,6 +146,30 @@ function ChatSession({
     return true;
   };
 
+  // The top-bar action: a sheet on phone, the pane itself on desktop.
+  const [sheetOpen, setSheetOpen] = React.useState(false);
+  const [collapsed, setCollapsed] = useRecentCollapsed();
+  const toggleRecent = () => {
+    if (isPhoneLayout()) {
+      setSheetOpen(true);
+      return;
+    }
+    setCollapsed(!collapsed);
+  };
+
+  const pane = {
+    conversations: list,
+    currentId,
+    answeringId: busy ? currentId : null,
+    today,
+    onOpen: (id: string) => {
+      setSheetOpen(false);
+      if (id !== currentId) router.push(appHref(`/chat/${id}`));
+    },
+    onRename: rename,
+    onDelete: remove,
+  };
+
   let lastUserIndex = -1;
   records.forEach((r, i) => {
     if (r.kind === 'user') lastUserIndex = i;
@@ -163,23 +190,17 @@ function ChatSession({
       title={title}
       addHref={CHAT_HREF}
       addLabel="New chat"
+      actions={[{ id: 'recent-chats', icon: 'sidebar', label: 'Recent chats', onSelect: toggleRecent }]}
       backHref={started ? CHAT_HREF : REPORTS_HREF}
     >
       <div className="flex flex-col desk:flex-row desk:items-start gap-space-8 desk:gap-space-24">
-        <aside className={cn('order-3 desk:order-1 desk:w-72 desk:shrink-0 flex flex-col gap-space-8 desk:sticky desk:top-safe-56 desk:self-start desk:max-h-dvh desk:overflow-y-auto', started ? 'max-desk:hidden' : 'max-desk:pb-space-96')}>
-          {/* Phone: room under the last recent chat for the composer docked at the bottom. */}
-          <ChatHistoryPane
-            conversations={list}
-            currentId={currentId}
-            answeringId={busy ? currentId : null}
-            today={today}
-            onOpen={(id) => {
-              if (id !== currentId) router.push(appHref(`/chat/${id}`));
-            }}
-            onRename={rename}
-            onDelete={remove}
-          />
-        </aside>
+        {/* Collapsed: no pane on desktop. The phone home list under the composer is not part of that choice. */}
+        {!collapsed || !started ? (
+          <aside className={cn('order-3 desk:order-1 desk:w-72 desk:shrink-0 flex flex-col gap-space-8 desk:sticky desk:top-safe-56 desk:self-start desk:max-h-dvh desk:overflow-y-auto', started ? 'max-desk:hidden' : 'max-desk:pb-space-96', collapsed && 'desk:hidden')}>
+            {/* Phone: room under the last recent chat for the composer docked at the bottom. */}
+            <ChatHistoryPane {...pane} />
+          </aside>
+        ) : null}
 
         <div className="max-desk:contents desk:order-2 desk:flex desk:flex-1 desk:min-w-0 desk:flex-col desk:items-center">
           {started ? (
@@ -226,6 +247,18 @@ function ChatSession({
           </div>
         </div>
       </div>
+
+      {sheetOpen ? (
+        <Dialog open onOpenChange={setSheetOpen}>
+          <Dialog.Content size="sm" title="Recent chats" description={KEPT_NOTE}>
+            <Dialog.Body>
+              <Dialog.Bleed>
+                <ChatHistoryPane {...pane} bare />
+              </Dialog.Bleed>
+            </Dialog.Body>
+          </Dialog.Content>
+        </Dialog>
+      ) : null}
     </ShellPage>
   );
 }

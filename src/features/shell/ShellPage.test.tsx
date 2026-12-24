@@ -66,6 +66,20 @@ describe('ShellPage top-bar actions', () => {
     push.mockRestore();
   });
 
+  it('draws the page actions before the add action, with and without a back button', () => {
+    const actions = [{ id: 'x', icon: 'sidebar' as const, label: 'Recent chats' }];
+    for (const backHref of [undefined, '/reports']) {
+      const { unmount } = render(
+        <ShellPage title="Ask" addHref="/chat" addLabel="New chat" backHref={backHref} actions={actions}>
+          content
+        </ShellPage>,
+      );
+      const extra = screen.getByRole('button', { name: 'Recent chats' });
+      expect(extra.compareDocumentPosition(screen.getByRole('link', { name: 'New chat' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      unmount();
+    }
+  });
+
   it('renders only the shared actions when the page has no add', () => {
     render(<ShellPage title="Home">content</ShellPage>);
     expect(screen.queryAllByRole('link')).toEqual([]);

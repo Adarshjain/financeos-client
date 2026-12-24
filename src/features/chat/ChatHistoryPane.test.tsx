@@ -50,6 +50,14 @@ describe('ChatHistoryPane', () => {
     expect(within(rowOf('Who still owes me money')).getByText('22 Oct · 2 questions')).toBeInTheDocument();
   });
 
+  it('bare: draws the groups and rows without the card header', () => {
+    setup({ bare: true });
+    expect(screen.queryByText('Recent chats')).toBeNull();
+    expect(screen.queryByText(/chats are kept/)).toBeNull();
+    expect(rowOf('Net worth breakdown')).toBeInTheDocument();
+    expect(screen.getAllByText('Yesterday').length).toBeGreaterThan(0);
+  });
+
   it('highlights the open chat and opens another one on a press', () => {
     const { onOpen } = setup();
     expect(rowOf('Spend in the last 90 days').className).toContain('bg-brand-tint');

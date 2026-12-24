@@ -462,5 +462,112 @@ for (const viewport of VIEWPORTS) {
         await answer(page, 'Phone answer.');
       });
     }
+
+    /** Asks one question on a new chat and waits for its answer. */
+    async function startChat(page: Page, question: string, reply: string) {
+      await scriptChat(makeApi(currentUser.cookie), [{ action: 'final_answer', answer: reply }]);
+      await page.goto('/chat');
+      await ask(page, question);
+      await answer(page, reply);
+      await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+    }
+
+    if (!phone) {
+      test('Recent chats collapses the pane, the conversation widens, a reload keeps it and the action brings it back', async ({ page }) => {
+        test.slow();
+        await startChat(page, 'Collapse the pane', 'Answer beside the pane.');
+        const composer = page.getByPlaceholder(PLACEHOLDER).or(page.getByPlaceholder('Ask a follow-up…'));
+        const action = page.getByRole('button', { name: 'Recent chats', exact: true });
+        await expect(page.locator('aside')).toBeVisible();
+        const narrow = (await composer.boundingBox())!.width;
+
+        await action.click();
+        await expect(page.locator('aside')).toHaveCount(0);
+        await expect(async () => expect((await composer.boundingBox())!.width).toBeGreaterThan(narrow)).toPass();
+
+        await page.reload();
+        await answer(page, 'Answer beside the pane.');
+        await expect(page.locator('aside')).toHaveCount(0);
+
+        await action.click();
+        await expect(page.locator('aside')).toBeVisible();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+      });
+    } else {
+      test('Recent chats opens as a sheet inside a conversation, and picking another chat opens it', async ({ page }) => {
+        test.slow();
+        await startChat(page, 'First phone chat', 'First phone answer.');
+        await expect(page.getByText(TITLE).first()).toBeVisible();
+        const firstUrl = page.url();
+        await scriptLlm(makeApi(currentUser.cookie), 'data-chat-title', [{ json: { title: 'Second phone title' } }]);
+        await startChat(page, 'Second phone chat', 'Second phone answer.');
+        await expect(page.getByText('Second phone title').first()).toBeVisible();
+
+        await expect(page.locator('aside')).toBeHidden();
+        await page.getByRole('button', { name: 'Recent chats', exact: true }).click();
+        const sheet = page.getByRole('dialog', { name: 'Recent chats' });
+        await expect(sheet.getByText('Second phone title')).toBeVisible();
+        await sheet.getByText(TITLE).click();
+        await expect(page).toHaveURL(firstUrl);
+        await answer(page, 'First phone answer.');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+      });
+    }
+
+    test('an answer with a table per account: description over date and account, amount on the right', async ({ page }) => {
+      test.slow();
+      const api = makeApi(currentUser.cookie);
+      const alpha = await createBankAccount(api, { name: 'Chat Alpha' });
+      const beta = await createBankAccount(api, { name: 'Chat Beta' });
+      await createTransactions(api, alpha.id, 1, { amounts: [-5000], descriptionPrefix: 'ALPHA STORE' });
+      await createTransactions(api, beta.id, 1, { amounts: [-3000], descriptionPrefix: 'BETA STORE' });
+      await scriptChat(api, [
+        {
+          action: 'run_sql',
+          sql: `SELECT a.name AS account_name, t.description, t.amount, TO_CHAR(t.transaction_date, 'DD Mon YYYY') AS txn_date
+                FROM V_CHAT_TRANSACTIONS t JOIN V_CHAT_ACCOUNTS a ON a.id = t.account_id
+                ORDER BY a.name, t.amount DESC`,
+        },
+        {
+          action: 'final_answer',
+          answer: 'One table per account.',
+          blocks: JSON.stringify({
+            tables: [
+              {
+                fromStep: 1,
+                groupBy: 'account_name',
+                columns: [
+                  { key: 'description', label: 'Description', subKeys: ['txn_date', 'account_name'] },
+                  { key: 'amount', label: 'Amount', align: 'right', format: 'inr' },
+                ],
+              },
+            ],
+          }),
+        },
+      ]);
+      await page.goto('/chat');
+      await ask(page, 'Spend per account');
+      await answer(page, 'One table per account.');
+
+      for (const [account, description, amount] of [
+        ['Chat Alpha', 'ALPHA STORE 1', '₹5,000'],
+        ['Chat Beta', 'BETA STORE 1', '₹3,000'],
+      ]) {
+        const card = page
+          .locator('div.overflow-clip')
+          .filter({ has: page.getByText(account, { exact: true }) })
+          .filter({ has: page.getByRole('button', { name: 'Copy table' }) });
+        await expect(card).toHaveCount(1);
+        const main = card.getByText(description, { exact: true });
+        // Phone draws the second line in its own place; only one of the two is visible.
+        const sub = card.getByText(new RegExp(`^\\d{2} \\w{3} \\d{4} · ${account}$`)).filter({ visible: true });
+        const figure = card.getByText(amount).filter({ visible: true });
+        await expect(main).toBeVisible();
+        await expect(sub).toBeVisible();
+        const mainBox = (await main.boundingBox())!;
+        expect((await sub.boundingBox())!.y).toBeGreaterThan(mainBox.y);
+        expect((await figure.boundingBox())!.x).toBeGreaterThan(mainBox.x + mainBox.width - 1);
+      }
+    });
   });
 }

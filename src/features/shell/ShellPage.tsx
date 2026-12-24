@@ -24,6 +24,8 @@ export interface ShellPageProps {
   /** The + opens a dropdown of these rows instead of one add. Wins over onAdd and addHref. */
   addMenu?: TopBarMenuItem[];
   addLabel?: string;
+  /** The page's own extra top-bar actions, drawn before the add action. */
+  actions?: TopBarAction[];
   /** Where the back button goes. Optional: a crumb two or more deep gives it by itself (the parent list); this overrides that. Without either the bar shows the logo. */
   backHref?: string;
   /** The content starts with a tab strip: no space between the top bar and it, and no back arrow derived from the crumb (tabs are siblings; an explicit backHref still wins). */
@@ -78,6 +80,7 @@ export function ShellPage({
   addLoading,
   addMenu,
   addLabel,
+  actions: pageActions = [],
   backHref: backHrefProp,
   flushTop,
   children,
@@ -141,9 +144,9 @@ export function ShellPage({
   return (
     <>
       {backHref ? (
-        <TopBar {...barProps} actions={addActions} />
+        <TopBar {...barProps} actions={[...pageActions, ...addActions]} />
       ) : (
-        <MainTopBar {...barProps} addActions={addActions} />
+        <MainTopBar {...barProps} addActions={[...pageActions, ...addActions]} />
       )}
       {/* Sticky headers inside the content stop under the sticky top bar (its height, notch included);
           isolate keeps their z-sticky inside the content, so the bar always draws above them. */}

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +37,9 @@ vi.mock('./useConversation', () => ({
   },
 }));
 
-import { ChatScreen } from './ChatScreen';
+import { ChatScreen, type ChatScreenProps } from './ChatScreen';
+import { RecentCollapsedProvider } from './RecentCollapsedProvider';
+import { resetRecentChoiceForTests } from './recentCollapsedSave';
 
 const summary = (id: string, title: string | null, questionCount = 1): ConversationSummary => ({
   id,
@@ -256,5 +258,79 @@ describe('ChatScreen, a conversation', () => {
     rerender(<ChatScreen {...props} />);
     expect(screen.queryByText('On food.')).toBeNull();
     expect(screen.getByPlaceholderText('Ask about your money…')).toBeInTheDocument();
+  });
+});
+
+describe('ChatScreen, recent chats pane', () => {
+  const two = [summary('c1', 'Fuel spend'), summary('c2', 'Rent paid')];
+  const open = { ...props, conversations: two, initial: stored };
+  const action = () => screen.getByRole('button', { name: 'Recent chats' });
+  const pane = () => document.querySelector('aside');
+  const screenIn = (screenProps: ChatScreenProps, collapsed = false) => (
+    <RecentCollapsedProvider serverValue={collapsed}>
+      <ChatScreen {...screenProps} />
+    </RecentCollapsedProvider>
+  );
+
+  beforeEach(() => {
+    resetRecentChoiceForTests();
+    convo.state = { ...convo.state, conversationId: 'c1', records: [{ kind: 'user', id: 'u', text: 'hi' }] };
+    document.cookie = 'FINANCEOS_CHAT_RECENT_COLLAPSED=; path=/; max-age=0';
+  });
+
+  it('collapses and restores the pane on desktop and remembers it, without a sheet', () => {
+    render(screenIn(open));
+    expect(pane()).not.toBeNull();
+    fireEvent.click(action());
+    expect(pane()).toBeNull();
+    expect(document.cookie).toContain('FINANCEOS_CHAT_RECENT_COLLAPSED=1');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(action());
+    expect(pane()).not.toBeNull();
+    expect(document.cookie).toContain('FINANCEOS_CHAT_RECENT_COLLAPSED=0');
+  });
+
+  it('renders without the pane when the server says it is collapsed', () => {
+    render(screenIn(open, true));
+    expect(pane()).toBeNull();
+    expect(screen.queryByText('Rent paid')).toBeNull();
+  });
+
+  it('hides the collapsed pane only on desktop on the new chat, so the phone list stays', () => {
+    convo.state = { ...convo.state, conversationId: null, records: [] };
+    render(screenIn(props, true));
+    expect(pane()).toHaveClass('desk:hidden');
+  });
+
+  it('lets the thread and composer fill the width', () => {
+    render(screenIn(open));
+    expect(screen.getByPlaceholderText('Ask about your money…').closest('.desk\\:w-full')).not.toHaveClass('desk:max-w-container-md');
+  });
+
+  it('opens a sheet with the chats on phone, and choosing one closes it and navigates', () => {
+    stubLayout('phone');
+    render(screenIn(open));
+    fireEvent.click(action());
+    const sheet = screen.getByRole('dialog', { name: 'Recent chats' });
+    expect(within(sheet).getByText('Your last 10 chats are kept. A new chat removes the oldest.')).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByText('Rent paid'));
+    expect(router.push).toHaveBeenCalledWith('/chat/c2');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(pane()).not.toBeNull();
+    expect(document.cookie).not.toContain('FINANCEOS_CHAT_RECENT_COLLAPSED');
+  });
+
+  it('renames from inside the sheet', async () => {
+    stubLayout('phone');
+    // The dialog's panel re-enables pointer events with a class, which jsdom does not apply.
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(screenIn(open, true));
+    fireEvent.click(action());
+    const sheet = screen.getByRole('dialog', { name: 'Recent chats' });
+    await user.click(within(sheet).getAllByRole('button', { name: 'More options' })[1]);
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+    await waitFor(() => expect(actions.rename).toHaveBeenCalledWith('c2', 'Renamed'));
   });
 });

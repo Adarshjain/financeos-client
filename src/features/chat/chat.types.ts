@@ -17,6 +17,8 @@ export interface ChatTableColumn {
   label: string;
   align?: 'left' | 'right';
   format?: 'inr' | 'number' | 'text';
+  /** The row field holding this cell's second line, already joined; a row may lack it. */
+  subKey?: string;
 }
 
 export interface ChatTableBlock {
