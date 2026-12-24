@@ -30,7 +30,7 @@ vi.mock('@/features/accounts/detail/statements/EditDetailsDialog', () => ({
 
 import { useBillSpendSummary, useStatementBills } from '@/lib/query/hooks/useBills';
 
-import { bill, spendSummary } from './statementsFixtures';
+import { bill, spendSummary, spendTx } from './statementsFixtures';
 import { StatementsScreen } from './StatementsScreen';
 
 const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -227,60 +227,40 @@ describe('StatementsScreen blocks', () => {
     expect(blocks().map((b) => within(b).getByRole('link', { name: 'View statements' }) && b.textContent?.match(/Late card|Open card|Paid card/)?.[0])).toEqual(['Late card', 'Open card', 'Paid card']);
   });
 
-  it('shows every figure of a full bill with paise on single amounts', () => {
+  it('shows the name, the status line, three figures with paise and the footer link, and nothing else', () => {
     mock([FULL]);
     render(<StatementsScreen />);
     const b = block();
     expect(b.getByText('Acme Gold')).toBeInTheDocument();
-    expect(b.getByRole('link', { name: 'View statements' })).toHaveAttribute('href', '/accounts/acc-full/statements');
     expect(b.getByText('••4321')).toBeInTheDocument();
-    expect(b.getByText('Due', { exact: true })).toBeInTheDocument();
-    expect(b.getByText('Period 5 Sep 26 to 4 Oct 26')).toBeInTheDocument();
-    expect(b.getByText('24')).toBeInTheDocument();
-    expect(b.getByText('OCT')).toBeInTheDocument();
+    expect(b.getByText('Due 24 Oct 26')).toBeInTheDocument();
     expect(b.getByText('Total due')).toBeInTheDocument();
     expect(b.getByText('₹12,345.67')).toBeInTheDocument();
-    expect(b.getByText('Minimum due')).toBeInTheDocument();
-    expect(b.getByText('₹617.28')).toBeInTheDocument();
-    expect(b.getByText('Paid')).toBeInTheDocument();
+    expect(b.getByText('Credits received')).toBeInTheDocument();
     expect(b.getByText('₹1,000.00')).toBeInTheDocument();
     expect(b.getByText('Remaining')).toBeInTheDocument();
     expect(b.getByText('₹11,345.67')).toBeInTheDocument();
-    expect(b.getByText('Due in 5 days')).toBeInTheDocument();
-    expect(b.getByText('Purchases')).toBeInTheDocument();
-    expect(b.getByText('₹5,000.25')).toBeInTheDocument();
-    expect(b.getByText('₹2,000.00 more than the 4 Sep 26 statement')).toBeInTheDocument();
-    expect(b.getByText('Payments received')).toBeInTheDocument();
-    expect(b.getByText('Interest')).toBeInTheDocument();
-    expect(b.getByText('₹100.50')).toBeInTheDocument();
-    expect(b.getByText('Fees')).toBeInTheDocument();
-    expect(b.getByText('Previous balance')).toBeInTheDocument();
-    expect(b.getByText('₹7,000.00')).toBeInTheDocument();
-    expect(b.getByText('Available limit')).toBeInTheDocument();
-    expect(b.getByText('₹80,000')).toBeInTheDocument();
-    expect(b.getByText('Transactions')).toBeInTheDocument();
-    expect(b.getByText('14')).toBeInTheDocument();
-    expect(b.getByText('20% of ₹1,00,000 used')).toBeInTheDocument();
-    expect(b.getByText('Points earned')).toBeInTheDocument();
-    expect(b.getByText('1,200')).toBeInTheDocument();
-    expect(b.getByText('Points balance')).toBeInTheDocument();
-    expect(b.getByText('4,500')).toBeInTheDocument();
-    expect(b.getByText('Spent since statement')).toBeInTheDocument();
-    expect(b.getByText('₹250.50')).toBeInTheDocument();
-    expect(b.getByText('Next statement expected 4 Nov 26')).toBeInTheDocument();
-    expect(b.queryByText(/Missing from this statement/)).toBeNull();
+    expect(b.getByRole('link', { name: 'View statements' })).toHaveAttribute('href', '/accounts/acc-full/statements');
+    expect(b.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
   });
 
-  it('hides every figure that is null', () => {
-    mock([bill({ accountName: 'Bare', status: 'OPEN', digest: { totalPurchases: 100 } })]);
+  it('shows the figures in the order Total due, Credits received, Remaining, then the top transactions', () => {
+    mock([FULL], {}, spendSummary({ largestByStatement: [{ statementId: 'st-full', transactions: [spendTx()] }] }));
+    render(<StatementsScreen />);
+    const text = blocks()[0].textContent ?? '';
+    const order = ['Total due', 'Credits received', 'Remaining', 'Top transactions', 'Grocery Mart'].map((t) => text.indexOf(t));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+  });
+
+  it('shows none of the removed content in a block', () => {
+    mock([FULL], {}, spendSummary());
     render(<StatementsScreen />);
     const b = block();
-    expect(b.getByText('Purchases')).toBeInTheDocument();
-    for (const label of [
-      'Total due',
+    for (const gone of [
       'Minimum due',
       'Paid',
-      'Remaining',
+      'Purchases',
       'Payments received',
       'Interest',
       'Fees',
@@ -290,42 +270,74 @@ describe('StatementsScreen blocks', () => {
       'Points earned',
       'Points balance',
       'Spent since statement',
+      'Fill in',
     ]) {
-      expect(b.queryByText(label)).toBeNull();
+      expect(b.queryByText(gone)).toBeNull();
     }
-    expect(b.queryByRole('progressbar')).toBeNull();
+    expect(b.queryByText(/Period /)).toBeNull();
+    expect(b.queryByText(/Due in \d+ days/)).toBeNull();
     expect(b.queryByText(/Next statement expected/)).toBeNull();
+    expect(b.queryByText(/than the .* statement/)).toBeNull();
+    expect(b.queryByText(/of ₹.* used/)).toBeNull();
+    expect(b.queryByText(/Missing from this statement/)).toBeNull();
+    expect(b.queryByRole('progressbar')).toBeNull();
+    expect(b.queryByRole('button', { name: 'Fill in' })).toBeNull();
+    expect(b.queryByText('24')).toBeNull();
+    expect(b.queryByText('OCT')).toBeNull();
+  });
+
+  it('keeps a missing figure out, and a missing last 4 out', () => {
+    mock([bill({ accountName: 'Bare', status: 'OPEN', remainingAmount: 70 })]);
+    render(<StatementsScreen />);
+    const b = block();
+    expect(b.getByText('Remaining')).toBeInTheDocument();
+    expect(b.queryByText('Total due')).toBeNull();
+    expect(b.queryByText('Credits received')).toBeNull();
     expect(b.queryByText('••')).toBeNull();
   });
 
-  it('shows no change line without a previous statement, and leaves out the limit bar when the limit is missing', () => {
-    mock([bill({ digest: { totalPurchases: 100, utilizationPct: 10 } })]);
+  it('does not render a card with no statement, and the summary leaves it out', () => {
+    mock([
+      FULL,
+      bill({
+        accountName: 'Waiting',
+        status: 'AWAITING_STATEMENT',
+        statementId: null,
+        unbilledAmount: 1200.5,
+        remainingAmount: 5000,
+      }),
+    ]);
     render(<StatementsScreen />);
-    expect(block().queryByText(/than the/)).toBeNull();
-    expect(block().queryByRole('progressbar')).toBeNull();
+    expect(blocks()).toHaveLength(1);
+    expect(screen.queryByText('Waiting')).toBeNull();
+    expect(screen.queryByText('Awaiting statement')).toBeNull();
+    expect(screen.queryByText('Spent since')).toBeTruthy();
+    expect(within(screen.getByTestId('statements-hero')).getByText('₹11,346')).toBeInTheDocument();
+  });
+
+  it('shows the empty state when every card lacks a statement', () => {
+    mock([bill({ status: 'AWAITING_STATEMENT', statementId: null })]);
+    render(<StatementsScreen />);
+    expect(screen.getByText('No card statements yet')).toBeInTheDocument();
+    expect(screen.queryByTestId('statement-block')).toBeNull();
   });
 
   it.each([
-    ['OVERDUE', 'Overdue'],
-    ['OPEN', 'Due'],
-    ['PARTIAL', 'Partly paid'],
+    ['OVERDUE', 'Overdue · due 19 Dec 26'],
+    ['OPEN', 'Due 19 Dec 26'],
+    ['PARTIAL', 'Partly paid · due 19 Dec 26'],
     ['PAID', 'Paid'],
     ['NO_DUE', 'Nothing due'],
-    ['DUE_UNKNOWN', 'Due date missing'],
-  ] as const)('words %s as %s', (status, word) => {
-    mock([bill({ status })]);
+  ] as const)('words %s as the status line "%s"', (status, line) => {
+    mock([bill({ status, paymentDueDate: '2026-12-19' })]);
     render(<StatementsScreen />);
-    expect(block().getAllByText(word).length).toBeGreaterThan(0);
+    expect(blocks()[0].textContent).toContain(line);
   });
 
-  it('says how late an overdue bill is, and when a paid bill was paid', () => {
-    mock([
-      bill({ accountName: 'Late', status: 'OVERDUE', paymentDueDate: '2026-10-01', daysUntilDue: -4 }),
-      bill({ accountName: 'Done', status: 'PAID', paymentDueDate: '2026-10-01', paidMarkedOn: '2026-09-30' }),
-    ]);
+  it('words a bill with no due date as Due date missing', () => {
+    mock([bill({ status: 'DUE_UNKNOWN' })]);
     render(<StatementsScreen />);
-    expect(block(0).getByText('Overdue by 4 days')).toBeInTheDocument();
-    expect(block(1).getByText('Paid on 30 Sep 26')).toBeInTheDocument();
+    expect(block().getByText('Due date missing')).toBeInTheDocument();
   });
 
   it('adds a Closed word for a closed card', () => {
@@ -335,28 +347,45 @@ describe('StatementsScreen blocks', () => {
     expect(block(1).queryByText('Closed')).toBeNull();
   });
 
-  it('renders an awaiting-statement bill as a short block with no due block and no menu', () => {
-    mock([
-      bill({
-        accountName: 'Waiting',
-        status: 'AWAITING_STATEMENT',
-        statementId: null,
-        unbilledAmount: 1200.5,
-        nextStatementExpectedOn: '2026-11-04',
-        paymentDueDate: '2026-11-20',
-        totalAmountDue: 5,
+  it('lists the statement’s top transactions in the order given, with date, category and paise', () => {
+    const second = bill({ accountName: 'Other', statementId: 'st-other', paymentDueDate: '2026-12-30' });
+    mock(
+      [FULL, second],
+      {},
+      spendSummary({
+        largestByStatement: [
+          {
+            statementId: 'st-full',
+            transactions: [
+              spendTx({ transactionId: 't1', description: 'Big Store', amount: 4500.25, date: '2026-10-03', categoryName: 'Shopping' }),
+              spendTx({ transactionId: 't2', description: null, amount: 900, date: '2026-10-05', categoryName: 'Food' }),
+              spendTx({ transactionId: 't3', description: 'Small Cafe', amount: 120.5, date: '2026-10-06', categoryName: null }),
+            ],
+          },
+        ],
       }),
-    ]);
+    );
     render(<StatementsScreen />);
-    const b = block();
-    expect(b.getByText('Waiting')).toBeInTheDocument();
-    expect(b.getByRole('link', { name: 'View statements' })).toHaveAttribute('href', expect.stringMatching(/^\/accounts\/.+\/statements$/));
-    expect(b.getByText('Awaiting statement')).toBeInTheDocument();
-    expect(b.getByText('₹1,200.50')).toBeInTheDocument();
-    expect(b.getByText('Next statement expected 4 Nov 26')).toBeInTheDocument();
-    expect(b.queryByText('Total due')).toBeNull();
-    expect(b.queryByText('Remaining')).toBeNull();
-    expect(b.queryByRole('button', { name: 'More actions' })).toBeNull();
+    const b = block(0);
+    expect(b.getByText('Top transactions')).toBeInTheDocument();
+    const text = blocks()[0].textContent ?? '';
+    expect(text.indexOf('Big Store')).toBeLessThan(text.indexOf('Small Cafe'));
+    expect(text.indexOf('₹4,500.25')).toBeLessThan(text.indexOf('₹900.00'));
+    expect(text.indexOf('₹900.00')).toBeLessThan(text.indexOf('₹120.50'));
+    expect(b.getByText('3 Oct · Shopping')).toBeInTheDocument();
+    expect(b.getByText('5 Oct · Food')).toBeInTheDocument();
+    expect(b.getByText('6 Oct')).toBeInTheDocument();
+    expect(b.getAllByText('Food').length).toBeGreaterThan(0);
+    expect(b.queryByText(/Card A/)).toBeNull();
+    // The other card has no entry: no heading, no list.
+    expect(within(blocks()[1]).queryByText('Top transactions')).toBeNull();
+  });
+
+  it('shows no Top transactions while the spend is loading or failed', () => {
+    mock([FULL], {}, undefined);
+    render(<StatementsScreen />);
+    expect(screen.queryByText('Top transactions')).toBeNull();
+    expect(block().queryByRole('progressbar')).toBeNull();
   });
 });
 
@@ -389,23 +418,18 @@ describe('StatementsScreen actions', () => {
       '{"periodStart":"2026-09-05","periodEnd":"2026-10-04","dueDate":"2026-10-24","totalDue":12345.67,"minimumDue":617.28}',
     );
   });
-
-  it('shows the Fill in banner for missing details and opens Edit details from it', async () => {
-    mock([bill({ status: 'DUE_UNKNOWN', statementId: 'st-miss', missingDetails: ['DUE_DATE', 'TOTAL_DUE'] })]);
-    render(<StatementsScreen />);
-    expect(block().getByText('Missing from this statement: due date, total due.')).toBeInTheDocument();
-    await user.click(block().getByRole('button', { name: 'Fill in' }));
-    expect(screen.getByTestId('edit-details')).toHaveTextContent('st-miss');
-  });
-
-  it('shows no Fill in banner when nothing is missing', () => {
-    mock([FULL]);
-    render(<StatementsScreen />);
-    expect(screen.queryByRole('button', { name: 'Fill in' })).toBeNull();
-  });
 });
 
 describe('StatementsScreen spend', () => {
+  it('keeps Spend by category and the page-wide Largest transactions under the blocks', () => {
+    mock([FULL], {}, spendSummary({ largestByStatement: [{ statementId: 'st-full', transactions: [spendTx()] }] }));
+    render(<StatementsScreen />);
+    const spend = screen.getByTestId('statements-spend');
+    expect(blocks()[0].compareDocumentPosition(spend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(spend).getByText('Spend by category')).toBeInTheDocument();
+    expect(within(spend).getByText('Largest transactions')).toBeInTheDocument();
+  });
+
   it('shows categories and the largest transactions when there are debits', () => {
     mock([FULL], {}, spendSummary());
     render(<StatementsScreen />);

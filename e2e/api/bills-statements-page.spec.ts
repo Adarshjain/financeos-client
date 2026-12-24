@@ -269,6 +269,39 @@ test.describe('Bills API: spend summary (@api)', () => {
     expect(res.data!.largest[0]).toMatchObject({ accountId: two.id, description: 'INDIA TRAVEL AGENCY', amount: 6000 });
   });
 
+  test('largestByStatement has one entry per statement with only its own debits, amount first, at most top', async ({ request }) => {
+    const { api } = await newUser(request, 'spend-by-statement');
+    const one = await createCreditCard(api, { name: 'Split Card One', last4: '8631' });
+    const two = await createCreditCard(api, { name: 'Split Card Two', last4: '8632' });
+    const rowsTwo: Row[] = [
+      { date: istToday(-12), description: 'INDIA TRAVEL AGENCY', debit: 6000 },
+      { date: istToday(-11), description: 'JULIET GROCERIES', debit: 800 },
+      { date: istToday(-10), description: 'KILO REFUND', credit: 300 },
+    ];
+    await ingestCardStatement(api, one.id, '8631', SPEND_ROWS);
+    await ingestCardStatement(api, two.id, '8632', rowsTwo);
+    const idOne = (await latestBill(api, one.id)).statementId!;
+    const idTwo = (await latestBill(api, two.id)).statementId!;
+    const rankedOne = SPEND_DEBITS.map((r) => ({ description: r.description, amount: r.debit! })).sort((a, b) => b.amount - a.amount);
+
+    const res = await spendSummary(api, [idOne, idTwo], 3);
+    expectStatus(res, 200);
+    const by = res.data!.largestByStatement;
+    expect(by.map((e) => e.statementId).sort()).toEqual([idOne, idTwo].sort());
+
+    const entryOne = by.find((e) => e.statementId === idOne)!;
+    expect(entryOne.transactions.map((t) => t.description)).toEqual(rankedOne.slice(0, 3).map((t) => t.description));
+    expect(entryOne.transactions.map((t) => t.amount)).toEqual(rankedOne.slice(0, 3).map((t) => t.amount));
+    expect(entryOne.transactions.every((t) => t.accountId === one.id)).toBe(true);
+
+    const entryTwo = by.find((e) => e.statementId === idTwo)!;
+    expect(entryTwo.transactions.map((t) => t.description)).toEqual(['INDIA TRAVEL AGENCY', 'JULIET GROCERIES']);
+    expect(entryTwo.transactions.every((t) => t.accountId === two.id)).toBe(true);
+
+    const byDefault = await spendSummary(api, [idOne, idTwo]);
+    expect(byDefault.data!.largestByStatement.find((e) => e.statementId === idOne)!.transactions).toHaveLength(5);
+  });
+
   test('an excluded debit drops out of the totals', async ({ request }) => {
     const { api } = await newUser(request, 'spend-excluded');
     const card = await createCreditCard(api, { name: 'Excluded Card', last4: '8625' });
@@ -294,7 +327,7 @@ test.describe('Bills API: spend summary (@api)', () => {
 
   test('no statement ids gives an empty summary', async ({ request }) => {
     const { api } = await newUser(request, 'spend-empty');
-    const empty = { totalSpend: 0, transactionCount: 0, categories: [], largest: [] };
+    const empty = { totalSpend: 0, transactionCount: 0, categories: [], largest: [], largestByStatement: [] };
 
     const missing = await spendSummary(api);
     expectStatus(missing, 200);
@@ -335,7 +368,7 @@ test.describe('Bills API: spend summary (@api)', () => {
 
     const theirs = await spendSummary(other.api, [statementId]);
     expectStatus(theirs, 200);
-    expect(theirs.data).toEqual({ totalSpend: 0, transactionCount: 0, categories: [], largest: [] });
+    expect(theirs.data).toEqual({ totalSpend: 0, transactionCount: 0, categories: [], largest: [], largestByStatement: [] });
 
     await expectUnauthenticated('GET', `/api/v1/bills/spend-summary?statementIds=${statementId}`);
   });

@@ -18,18 +18,20 @@ import {
   sortBills,
   spendStatementIds,
   statementLabel,
+  topTransactions,
+  withStatement,
 } from './statementsModel';
 import { StatementsSkeleton } from './StatementsSkeleton';
 import { StatementsSpend } from './StatementsSpend';
 import { StatementsSummary } from './StatementsSummary';
 
 /**
- * The current statement of every open card (and closed cards that still owe), under a summary of them all.
+ * The current statement of every open card with one (and closed cards that still owe), under a summary of them all.
  * Mark paid and Edit details open their dialogs from state; both refresh the bills and the spend through the bill queries.
  */
 export function StatementsScreen() {
   const { data, error, isFetching, isPending, refetch } = useStatementBills();
-  const bills = React.useMemo(() => data ?? [], [data]);
+  const bills = React.useMemo(() => withStatement(data ?? []), [data]);
   const ids = React.useMemo(() => spendStatementIds(bills), [bills]);
   const { data: spend } = useBillSpendSummary(ids);
   const [paying, setPaying] = React.useState<{ bill: CardBillResponse; open: boolean } | null>(null);
@@ -73,6 +75,7 @@ export function StatementsScreen() {
             <StatementBlock
               key={bill.statementId ?? bill.accountId}
               bill={bill}
+              transactions={topTransactions(spend, bill.statementId)}
               onMarkPaid={(b) => setPaying({ bill: b, open: true })}
               onEditDetails={(b) => setEditing({ bill: b, open: true })}
             />

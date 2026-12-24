@@ -6322,9 +6322,15 @@ export interface components {
             /** Format: int32 */
             transactionCount: number;
         };
+        BillSpendStatementTransactionsResponse: {
+            /** Format: uuid */
+            statementId: string;
+            transactions: components["schemas"]["BillSpendTransactionResponse"][];
+        };
         BillSpendSummaryResponse: {
             categories: components["schemas"]["BillSpendCategoryResponse"][];
             largest: components["schemas"]["BillSpendTransactionResponse"][];
+            largestByStatement: components["schemas"]["BillSpendStatementTransactionsResponse"][];
             totalSpend: number;
             /** Format: int32 */
             transactionCount: number;

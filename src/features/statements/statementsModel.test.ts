@@ -1,21 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { bill, spendSummary } from './statementsFixtures';
+import { bill, spendSummary, spendTx } from './statementsFixtures';
 import {
   buildSummary,
   canMarkPaid,
-  dateTileParts,
   detailsInitial,
-  dueLine,
   hasSpend,
   nextDueCaption,
-  purchasesChange,
-  purchasesChangeText,
   sortBills,
   spendChartData,
   spendStatementIds,
   statementLabel,
+  statusLine,
   statusWord,
+  topTransactions,
+  withStatement,
 } from './statementsModel';
 
 const names = (bills: ReturnType<typeof sortBills>) => bills.map((b) => b.accountName);
@@ -253,40 +252,6 @@ describe('spendChartData', () => {
   });
 });
 
-describe('purchasesChange', () => {
-  it('reports more, less and equal against the previous statement', () => {
-    expect(purchasesChange({ totalPurchases: 5000, previousTotalPurchases: 3000, previousPeriodEnd: '2026-09-04' })).toEqual({
-      direction: 'more',
-      amount: 2000,
-      previousPeriodEnd: '2026-09-04',
-    });
-    expect(purchasesChange({ totalPurchases: 1000, previousTotalPurchases: 3000 })).toEqual({
-      direction: 'less',
-      amount: 2000,
-      previousPeriodEnd: null,
-    });
-    expect(purchasesChange({ totalPurchases: 3000, previousTotalPurchases: 3000 })?.direction).toBe('same');
-  });
-
-  it('is absent unless both purchases are known', () => {
-    expect(purchasesChange(undefined)).toBeNull();
-    expect(purchasesChange({ totalPurchases: 3000 })).toBeNull();
-    expect(purchasesChange({ previousTotalPurchases: 3000 })).toBeNull();
-  });
-
-  it('words the change with exact amounts and the previous statement date', () => {
-    expect(purchasesChangeText({ direction: 'more', amount: 2000, previousPeriodEnd: '2026-09-04' })).toBe(
-      '₹2,000.00 more than the 4 Sep 26 statement',
-    );
-    expect(purchasesChangeText({ direction: 'less', amount: 1250.5, previousPeriodEnd: null })).toBe(
-      '₹1,250.50 less than the previous statement',
-    );
-    expect(purchasesChangeText({ direction: 'same', amount: 0, previousPeriodEnd: '2026-09-04' })).toBe(
-      'Same as the 4 Sep 26 statement',
-    );
-  });
-});
-
 describe('canMarkPaid', () => {
   it.each(['OPEN', 'PARTIAL', 'OVERDUE', 'DUE_UNKNOWN'] as const)('is true for %s with a statement', (status) => {
     expect(canMarkPaid({ status, statementId: 'st-1' })).toBe(true);
@@ -302,33 +267,7 @@ describe('canMarkPaid', () => {
   });
 });
 
-describe('dueLine', () => {
-  it('words the days left', () => {
-    expect(dueLine({ status: 'OPEN', daysUntilDue: 5 }, null)).toBe('Due in 5 days');
-    expect(dueLine({ status: 'PARTIAL', daysUntilDue: 1 }, null)).toBe('Due in 1 day');
-    expect(dueLine({ status: 'OPEN', daysUntilDue: 0 }, null)).toBe('Due today');
-    expect(dueLine({ status: 'OPEN', daysUntilDue: null }, null)).toBeNull();
-  });
-
-  it('words overdue days, at least one', () => {
-    expect(dueLine({ status: 'OVERDUE', daysUntilDue: -4 }, null)).toBe('Overdue by 4 days');
-    expect(dueLine({ status: 'OVERDUE', daysUntilDue: -1 }, null)).toBe('Overdue by 1 day');
-    expect(dueLine({ status: 'OVERDUE', daysUntilDue: null }, null)).toBe('Overdue by 1 day');
-  });
-
-  it('words the paid date, and says nothing for other statuses', () => {
-    expect(dueLine({ status: 'PAID' }, '2026-10-12')).toBe('Paid on 12 Oct 26');
-    expect(dueLine({ status: 'PAID' }, null)).toBeNull();
-    expect(dueLine({ status: 'DUE_UNKNOWN', daysUntilDue: 3 }, null)).toBeNull();
-    expect(dueLine({ status: 'NO_DUE' }, null)).toBeNull();
-  });
-});
-
 describe('small helpers', () => {
-  it('splits a date for the tile', () => {
-    expect(dateTileParts('2026-11-05')).toEqual({ day: 5, monthLabel: 'NOV' });
-  });
-
   it('captions the next due card', () => {
     expect(nextDueCaption({ date: 'x', cardName: 'A', daysLeft: 5 })).toBe('A · in 5 days');
     expect(nextDueCaption({ date: 'x', cardName: 'A', daysLeft: 1 })).toBe('A · in 1 day');
@@ -360,5 +299,84 @@ describe('statusWord', () => {
     expect(statusWord('NO_DUE')).toEqual({ label: 'Nothing due', tone: 'neutral' });
     expect(statusWord('DUE_UNKNOWN')).toEqual({ label: 'Due date missing', tone: 'warning' });
     expect(statusWord('AWAITING_STATEMENT')).toEqual({ label: 'Awaiting statement', tone: 'neutral' });
+  });
+});
+
+describe('withStatement', () => {
+  it('drops bills with no statement and bills awaiting one', () => {
+    const kept = bill({ accountName: 'Kept' });
+    const out = withStatement([
+      kept,
+      bill({ status: 'AWAITING_STATEMENT', statementId: null }),
+      bill({ status: 'AWAITING_STATEMENT' }),
+      bill({ statementId: null }),
+      bill({ statementId: undefined }),
+    ]);
+    expect(out).toEqual([kept]);
+  });
+
+  it('leaves cards without a statement out of the summary and the spend ids', () => {
+    const bills = [
+      bill({ status: 'OPEN', statementId: 'st-a', remainingAmount: 100, totalAmountDue: 100 }),
+      bill({ status: 'AWAITING_STATEMENT', statementId: null, remainingAmount: 900, totalAmountDue: 900, unbilledAmount: 50 }),
+    ];
+    const kept = withStatement(bills);
+    expect(kept).toHaveLength(1);
+    expect(buildSummary(kept)).toMatchObject({ stillToPay: 100, billed: 100, spentSince: null });
+    expect(spendStatementIds(bills)).toEqual(['st-a']);
+  });
+});
+
+describe('statusLine', () => {
+  const text = (b: Parameters<typeof statusLine>[0]) => statusLine(b).map((i) => i.label).join(' · ');
+
+  it('words every status with its due date', () => {
+    expect(text({ status: 'OVERDUE', paymentDueDate: '2026-12-19' })).toBe('Overdue · due 19 Dec 26');
+    expect(text({ status: 'OPEN', paymentDueDate: '2026-12-28' })).toBe('Due 28 Dec 26');
+    expect(text({ status: 'PARTIAL', paymentDueDate: '2027-01-02' })).toBe('Partly paid · due 2 Jan 27');
+    expect(text({ status: 'PAID', paymentDueDate: '2026-12-28' })).toBe('Paid');
+    expect(text({ status: 'DUE_UNKNOWN' })).toBe('Due date missing');
+    expect(text({ status: 'NO_DUE' })).toBe('Nothing due');
+  });
+
+  it('leaves the date out when there is none', () => {
+    expect(text({ status: 'OPEN' })).toBe('Due');
+    expect(text({ status: 'OVERDUE' })).toBe('Overdue');
+  });
+
+  it('keeps the status tone on the status word and adds Closed for a closed card', () => {
+    expect(statusLine({ status: 'OVERDUE', paymentDueDate: '2026-12-19' })).toEqual([
+      { tone: 'danger', label: 'Overdue' },
+      { tone: 'neutral', label: 'due 19 Dec 26' },
+    ]);
+    expect(statusLine({ status: 'PAID', accountClosedOn: '2026-08-01' })).toEqual([
+      { tone: 'success', label: 'Paid' },
+      { tone: 'neutral', label: 'Closed' },
+    ]);
+    expect(text({ status: 'OPEN', paymentDueDate: '2026-12-28', accountClosedOn: '2026-08-01' })).toBe('Due 28 Dec 26 · Closed');
+  });
+});
+
+describe('topTransactions', () => {
+  const a = spendTx({ transactionId: 'a', amount: 900 });
+  const b = spendTx({ transactionId: 'b', amount: 500 });
+  const spend = spendSummary({
+    largestByStatement: [
+      { statementId: 'st-1', transactions: [a, b] },
+      { statementId: 'st-2', transactions: [b] },
+    ],
+  });
+
+  it('finds the transactions of one statement, in the order given', () => {
+    expect(topTransactions(spend, 'st-1')).toEqual([a, b]);
+    expect(topTransactions(spend, 'st-2')).toEqual([b]);
+  });
+
+  it('is empty for a statement with no entry, no statement id or no summary', () => {
+    expect(topTransactions(spend, 'st-3')).toEqual([]);
+    expect(topTransactions(spend, null)).toEqual([]);
+    expect(topTransactions(spend, undefined)).toEqual([]);
+    expect(topTransactions(undefined, 'st-1')).toEqual([]);
+    expect(topTransactions(null, 'st-1')).toEqual([]);
   });
 });

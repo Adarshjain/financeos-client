@@ -1,4 +1,4 @@
-import type { BillSpendSummaryResponse, CardBillResponse } from '@/lib/api/types';
+import type { BillSpendSummaryResponse, BillSpendTransactionResponse, CardBillResponse } from '@/lib/api/types';
 
 let seq = 0;
 
@@ -14,6 +14,21 @@ export function bill(over: Partial<CardBillResponse> = {}): CardBillResponse {
     paidSource: 'NONE',
     payments: [],
     statementId: `st-${seq}`,
+    ...over,
+  };
+}
+
+/** An invented counted debit; every field can be overridden. */
+export function spendTx(over: Partial<BillSpendTransactionResponse> = {}): BillSpendTransactionResponse {
+  return {
+    transactionId: 'tx-x',
+    accountId: 'acc-1',
+    accountName: 'Card A',
+    date: '2026-10-03',
+    description: 'Grocery Mart',
+    amount: 1500.5,
+    categoryKey: 'food',
+    categoryName: 'Food',
     ...over,
   };
 }
@@ -38,6 +53,7 @@ export function spendSummary(over: Partial<BillSpendSummaryResponse> = {}): Bill
         categoryName: 'Food',
       },
     ],
+    largestByStatement: [],
     ...over,
   };
 }

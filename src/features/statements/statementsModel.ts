@@ -1,15 +1,22 @@
 import type { DetailsValues } from '@/features/accounts/detail/statements/detailModel';
 import { billStatusLabel } from '@/features/bills/billsModel';
-import type { BillSpendSummaryResponse, BillStatus, CardBillResponse } from '@/lib/api/types';
-import { formatDate, formatMoney } from '@/lib/format';
+import type {
+  BillSpendSummaryResponse,
+  BillSpendTransactionResponse,
+  BillStatus,
+  CardBillResponse,
+} from '@/lib/api/types';
+import { formatDate } from '@/lib/format';
 import type { ChartData } from '@/lib/reports.types';
-
-type Digest = NonNullable<CardBillResponse['digest']>;
 
 /** Statuses that still owe money (the "Still to pay" set). */
 const OWING: readonly BillStatus[] = ['OPEN', 'PARTIAL', 'OVERDUE'];
 /** Statuses a person can mark paid by hand. */
 const MARKABLE: readonly BillStatus[] = ['OPEN', 'PARTIAL', 'OVERDUE', 'DUE_UNKNOWN'];
+
+/** Only cards with a statement are listed: a card still awaiting its statement has no block, no figures in the summary and no spend. */
+export const withStatement = (bills: readonly CardBillResponse[]): CardBillResponse[] =>
+  bills.filter((b) => Boolean(b.statementId) && b.status !== 'AWAITING_STATEMENT');
 
 const isOwing = (b: CardBillResponse) => OWING.includes(b.status);
 
@@ -132,7 +139,16 @@ const MAX_SPEND_IDS = 50;
 
 /** Statement ids for the spend query (at most 50, the server's limit): de-duplicated and sorted so the query key is stable. Bills with no statement are left out. */
 export function spendStatementIds(bills: readonly CardBillResponse[]): string[] {
-  return [...new Set(bills.map((b) => b.statementId).filter((id): id is string => Boolean(id)))].sort().slice(0, MAX_SPEND_IDS);
+  return [...new Set(withStatement(bills).map((b) => b.statementId as string))].sort().slice(0, MAX_SPEND_IDS);
+}
+
+/** A statement's largest counted debits (at most five), amount first; empty when the summary is not there or has none for it. */
+export function topTransactions(
+  spend: BillSpendSummaryResponse | null | undefined,
+  statementId: string | null | undefined,
+): BillSpendTransactionResponse[] {
+  if (!spend || !statementId) return [];
+  return spend.largestByStatement?.find((e) => e.statementId === statementId)?.transactions ?? [];
 }
 
 /** The spend section shows only when the statements have debits. */
@@ -163,57 +179,9 @@ export function spendChartData(spend: BillSpendSummaryResponse): ChartData {
   };
 }
 
-export interface PurchasesChange {
-  direction: 'more' | 'less' | 'same';
-  /** Absolute difference. */
-  amount: number;
-  previousPeriodEnd: string | null;
-}
-
-/** This statement's purchases against the previous statement's; null unless both are known. */
-export function purchasesChange(digest: Digest | null | undefined): PurchasesChange | null {
-  if (!digest || digest.totalPurchases == null || digest.previousTotalPurchases == null) return null;
-  const diff = digest.totalPurchases - digest.previousTotalPurchases;
-  return {
-    direction: diff > 0 ? 'more' : diff < 0 ? 'less' : 'same',
-    amount: Math.abs(diff),
-    previousPeriodEnd: digest.previousPeriodEnd ?? null,
-  };
-}
-
-/** "₹5,000.00 more than the 5 Oct 26 statement", "Same as the 5 Oct 26 statement". */
-export function purchasesChangeText(change: PurchasesChange): string {
-  const than = change.previousPeriodEnd ? `the ${formatDate(change.previousPeriodEnd, 'full')} statement` : 'the previous statement';
-  if (change.direction === 'same') return `Same as ${than}`;
-  return `${formatMoney(change.amount, { decimals: 'exact' })} ${change.direction} than ${than}`;
-}
-
 /** Whether "Mark paid" is offered: the bill has a statement and still owes (or its amount is unknown). */
 export function canMarkPaid(bill: Pick<CardBillResponse, 'statementId' | 'status'>): boolean {
   return Boolean(bill.statementId) && MARKABLE.includes(bill.status);
-}
-
-/** The one status line of the due block; null when there is nothing to say. */
-export function dueLine(
-  bill: Pick<CardBillResponse, 'status' | 'daysUntilDue'>,
-  paidOn: string | null,
-): string | null {
-  const days = bill.daysUntilDue;
-  switch (bill.status) {
-    case 'PAID':
-      return paidOn ? `Paid on ${formatDate(paidOn, 'full')}` : null;
-    case 'OVERDUE': {
-      const n = days == null ? 1 : Math.max(1, -days);
-      return `Overdue by ${n} ${n === 1 ? 'day' : 'days'}`;
-    }
-    case 'OPEN':
-    case 'PARTIAL':
-      if (days == null) return null;
-      if (days <= 0) return 'Due today';
-      return `Due in ${days} ${days === 1 ? 'day' : 'days'}`;
-    default:
-      return null;
-  }
 }
 
 const STATUS_TONE: Record<BillStatus, 'neutral' | 'warning' | 'success' | 'danger'> = {
@@ -229,14 +197,6 @@ const STATUS_TONE: Record<BillStatus, 'neutral' | 'warning' | 'success' | 'dange
 /** The status word and its tone; the words are the app's own (`billStatusLabel`). */
 export function statusWord(status: BillStatus): { label: string; tone: 'neutral' | 'warning' | 'success' | 'danger' } {
   return { label: billStatusLabel(status), tone: STATUS_TONE[status] };
-}
-
-const MONTH_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-
-/** The DateTile's day and month for a YYYY-MM-DD date. */
-export function dateTileParts(date: string): { day: number; monthLabel: string } {
-  const [, m, d] = date.split('-').map(Number);
-  return { day: d, monthLabel: MONTH_SHORT[m - 1] };
 }
 
 /** The masked card number, written as `billCardLabel` writes it: "••4321". */
@@ -264,4 +224,26 @@ export function nextDueCaption(next: StatementsNextDue): string {
   if (daysLeft == null) return next.cardName;
   if (daysLeft <= 0) return `${next.cardName} · due today`;
   return `${next.cardName} · in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`;
+}
+
+export interface StatusLineItem {
+  tone: 'neutral' | 'warning' | 'success' | 'danger';
+  label: string;
+}
+
+/** The block's one status line, as words: "Overdue · due 19 Dec 26", "Due 28 Dec 26", "Partly paid · due 2 Jan 27", "Paid", plus "Closed" for a closed card. */
+export function statusLine(bill: Pick<CardBillResponse, 'status' | 'paymentDueDate' | 'accountClosedOn'>): StatusLineItem[] {
+  const { label, tone } = statusWord(bill.status);
+  const due = bill.paymentDueDate ? formatDate(bill.paymentDueDate, 'full') : null;
+  const items: StatusLineItem[] = [];
+  if (bill.status === 'OPEN') {
+    items.push({ tone, label: due ? `${label} ${due}` : label });
+  } else if (bill.status === 'OVERDUE' || bill.status === 'PARTIAL') {
+    items.push({ tone, label });
+    if (due) items.push({ tone: 'neutral', label: `due ${due}` });
+  } else {
+    items.push({ tone, label });
+  }
+  if (bill.accountClosedOn) items.push({ tone: 'neutral', label: 'Closed' });
+  return items;
 }

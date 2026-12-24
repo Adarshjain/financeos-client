@@ -10,7 +10,9 @@ function StatementBlockSkeleton() {
     <Card title={<Skeleton width={140} height={16} />} subtitle={<Skeleton width={110} height={12} />}>
       <div className="px-space-16 pb-space-14 flex flex-col gap-space-12">
         <Figures.Skeleton size="sm" count={3} />
-        <Figures.Skeleton size="sm" count={3} />
+        <Skeleton width={120} height={14} />
+        <Skeleton height={14} />
+        <Skeleton height={14} />
       </div>
     </Card>
   );

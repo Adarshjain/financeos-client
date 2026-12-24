@@ -105,6 +105,7 @@ export type BillStatus = CardBillResponse['status'];
 export type BillSpendSummaryResponse = Schemas['BillSpendSummaryResponse'];
 export type BillSpendCategoryResponse = Schemas['BillSpendCategoryResponse'];
 export type BillSpendTransactionResponse = Schemas['BillSpendTransactionResponse'];
+export type BillSpendStatementTransactionsResponse = Schemas['BillSpendStatementTransactionsResponse'];
 export type StatementSkipsResponse = Schemas['StatementSkipsResponse'];
 export type MarkBillPaidRequest = Schemas['MarkBillPaidRequest'];
 export type PaymentCandidateResponse = Schemas['PaymentCandidateResponse'];

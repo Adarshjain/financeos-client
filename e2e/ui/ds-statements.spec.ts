@@ -4,14 +4,11 @@ import type { ApiClient } from '../fixtures/api';
 import { expectStatus, makeApi } from '../fixtures/api';
 import { type CreatedUser, createUser } from '../fixtures/auth';
 import { loginContext } from '../fixtures/browser';
-import { scriptLlm } from '../fixtures/control';
 import { istToday } from '../fixtures/dates';
 import type { Row } from '../fixtures/gen/statements';
-import { expected, genCardPdf } from '../fixtures/gen/statements';
 import { createCreditCard } from '../fixtures/seed/accounts';
 import { ingestCardStatement } from '../fixtures/seed/nav';
 import { seedCardBill } from '../fixtures/seed/obligations';
-import { getStatement, uploadAndIngest } from '../fixtures/seed/statements';
 import { expect, test } from '../fixtures/test';
 import { expectToast } from '../fixtures/ui';
 
@@ -26,30 +23,24 @@ const fullDate = (iso: string) => {
   return `${d} ${MONTHS[m - 1]} ${String(y).slice(2)}`;
 };
 
-const STATUS_WORD: Record<string, string> = { OPEN: 'Due', OVERDUE: 'Overdue' };
+/** The block's one status line, as written: "Due 28 Dec 26" or "Overdue · due 19 Dec 26". */
+const statusLine = (status: string, dueDate: string) => (status === 'OVERDUE' ? `Overdue · due ${fullDate(dueDate)}` : `Due ${fullDate(dueDate)}`);
+
+/** Seven distinct debits: only the five largest show in the block. */
+const TOP_ROWS: Row[] = [
+  { date: istToday(-28), description: 'ALPHA STORE ONLINE', debit: 4500.25 },
+  { date: istToday(-26), description: 'BRAVO CAFE', debit: 1500 },
+  { date: istToday(-24), description: 'CHARLIE FUEL STATION', debit: 900.5 },
+  { date: istToday(-22), description: 'DELTA BOOKS', debit: 250 },
+  { date: istToday(-20), description: 'ECHO ELECTRONICS', debit: 3200 },
+  { date: istToday(-18), description: 'FOXTROT PHARMACY', debit: 700 },
+  { date: istToday(-16), description: 'GOLF TRAVEL DESK', debit: 2100 },
+];
 
 async function billsOf(api: ApiClient, query: Record<string, unknown> = {}) {
   const res = await api.GET('/api/v1/bills', { params: { query } });
   expectStatus(res, 200);
   return res.data!;
-}
-
-async function ingestPeriod(api: ApiClient, cardId: string, last4: string, periodStart: string, periodEnd: string, previousBalance: number, rows: Row[]) {
-  const spec = {
-    issuer: 'HDFC Bank',
-    cardLast4: last4,
-    statementDate: periodEnd,
-    periodStart,
-    periodEnd,
-    previousBalance,
-    paymentsReceived: 0,
-    financeCharges: 0,
-    creditLimit: 100000,
-    rows,
-  };
-  const { result } = await uploadAndIngest(api, cardId, [{ filename: `card-${last4}-${periodEnd}.pdf`, buffer: await genCardPdf(spec) }]);
-  expect(result, 'ingest produced a result').not.toBeNull();
-  return spec;
 }
 
 async function closeCard(api: ApiClient, id: string) {
@@ -103,14 +94,13 @@ test.describe('Statements page UI (@ui)', () => {
     await expect(page.getByText('Still to pay')).toHaveCount(0);
   });
 
-  test('@mobile one card with one statement: hero, the card block and the spend section', async ({ page, isMobile }) => {
+  test('@mobile one card with one statement: hero, the slim card block and the spend section', async ({ page, isMobile }) => {
     test.slow();
     const api = makeApi(currentUser.cookie);
     const card = await createCreditCard(api, { name: 'Statements Card', last4: '7301' });
     await ingestCardStatement(api, card.id, '7301');
     const bill = (await billsOf(api, { accountId: card.id })).find((b) => b.statementId)!;
     const total = bill.totalAmountDue!;
-    const minimum = bill.minimumAmountDue!;
 
     await page.goto('/statements');
     const hero = page.getByTestId('statements-hero');
@@ -118,15 +108,19 @@ test.describe('Statements page UI (@ui)', () => {
     await expect(hero).toContainText(inr(bill.remainingAmount!));
 
     // Open or Overdue depends on the generated due date: read it from the bill.
-    expect(Object.keys(STATUS_WORD)).toContain(bill.status);
+    expect(['OPEN', 'OVERDUE']).toContain(bill.status);
     const block = blockOf(page, 'Statements Card');
     await expect(block).toHaveCount(1);
     await expect(block).toContainText('7301');
-    await expect(block.getByText(STATUS_WORD[bill.status], { exact: true })).toBeVisible();
+    await expect(block).toContainText(statusLine(bill.status, bill.paymentDueDate!));
     await expect(block.getByText('Total due')).toBeVisible();
     await expect(block).toContainText(inr(total, true));
-    await expect(block.getByText('Minimum due')).toBeVisible();
-    await expect(block).toContainText(inr(minimum, true));
+    await expect(block.getByText('Credits received')).toBeVisible();
+    await expect(block.getByText('Remaining', { exact: true })).toBeVisible();
+    await expect(block).toContainText(inr(bill.remainingAmount!, true));
+    for (const gone of ['Minimum due', 'Purchases', 'Previous balance', 'Payments received', 'Fill in']) {
+      await expect(block.getByText(gone)).toHaveCount(0);
+    }
 
     const spend = page.locator('section', { has: page.getByRole('heading', { name: 'Spend by category' }) });
     await expect(spend).toBeVisible();
@@ -142,44 +136,42 @@ test.describe('Statements page UI (@ui)', () => {
     await expect(spend).toContainText(inr(4500, true));
   });
 
-  test('@mobile two statements on one card: Purchases is compared with the earlier statement', async ({ page }) => {
+  test('@mobile a block lists its five largest debits in amount order with paise, and no more', async ({ page }) => {
     test.slow();
     const api = makeApi(currentUser.cookie);
-    const card = await createCreditCard(api, { name: 'Compare Card', last4: '7302' });
-    const first = await ingestPeriod(api, card.id, '7302', istToday(-62), istToday(-33), 0, [
-      { date: istToday(-50), description: 'ALPHA STORE ONLINE', debit: 3000 },
-      { date: istToday(-40), description: 'BRAVO CAFE', debit: 1000 },
-    ]);
-    const firstStatementId = (await billsOf(api, { accountId: card.id })).find((b) => b.statementId)!.statementId!;
-    await ingestPeriod(api, card.id, '7302', istToday(-32), istToday(-3), expected(first).totalDue!, [
-      { date: istToday(-20), description: 'CHARLIE FUEL STATION', debit: 2000 },
-      { date: istToday(-10), description: 'DELTA BOOKS', debit: 500 },
-    ]);
-    const secondStatementId = (await billsOf(api, { accountId: card.id })).find((b) => b.statementId)!.statementId!;
-
-    // What each statement carries as its purchases total: null when its summary line was not read.
-    const purchasesOf = async (id: string) => (await getStatement(api, id)).cardDetails?.totalPurchases ?? null;
-    const earlier = await purchasesOf(firstStatementId);
-    const latest = await purchasesOf(secondStatementId);
+    const card = await createCreditCard(api, { name: 'Top Card', last4: '7302' });
+    await ingestCardStatement(api, card.id, '7302', TOP_ROWS);
+    const ranked = [...TOP_ROWS].sort((x, y) => y.debit! - x.debit!);
 
     await page.goto('/statements');
-    const block = blockOf(page, 'Compare Card');
-    if (latest == null) {
-      await expect(block.getByText('Purchases', { exact: true })).toHaveCount(0);
-      return;
-    }
-    await expect(block.getByText('Purchases', { exact: true })).toBeVisible();
-    await expect(block).toContainText(inr(latest, true));
-    if (earlier == null) {
-      await expect(block.getByText(/than the .* statement/)).toHaveCount(0);
-      return;
-    }
-    const diff = latest - earlier;
-    const line = diff === 0 ? `Same as the ${fullDate(istToday(-33))} statement` : `${inr(Math.abs(diff), true)} ${diff > 0 ? 'more' : 'less'} than the ${fullDate(istToday(-33))} statement`;
-    await expect(block).toContainText(line);
+    const block = blockOf(page, 'Top Card');
+    await expect(block.getByText('Top transactions')).toBeVisible();
+    await expect(block.getByText(inr(ranked[0].debit!, true), { exact: true })).toBeVisible();
+    const text = (await block.textContent()) ?? '';
+    const at = ranked.slice(0, 5).map((r) => text.indexOf(inr(r.debit!, true)));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((x, y) => x - y));
+    for (const r of ranked.slice(5)) await expect(block.getByText(inr(r.debit!, true), { exact: true })).toHaveCount(0);
+    await expect(block.getByText(/ALPHA STORE ONLINE/i)).toBeVisible();
+    await expect(block.getByText(/GOLF TRAVEL DESK/i)).toBeVisible();
+    await expect(block.getByText(/DELTA BOOKS/i)).toHaveCount(0);
   });
 
-  test('@mobile Mark paid from the block menu turns it Paid and lowers Still to pay', async ({ page }) => {
+  test('@mobile a card with no statement is not shown', async ({ page }) => {
+    test.slow();
+    const api = makeApi(currentUser.cookie);
+    await createCreditCard(api, { name: 'Empty Card', last4: '7310' });
+    const card = await createCreditCard(api, { name: 'Filled Card', last4: '7311' });
+    await ingestCardStatement(api, card.id, '7311');
+
+    await page.goto('/statements');
+    await expect(blockOf(page, 'Filled Card')).toHaveCount(1);
+    await expect(page.getByTestId('statement-block')).toHaveCount(1);
+    await expect(page.getByText('Empty Card')).toHaveCount(0);
+    await expect(page.getByText('Awaiting statement')).toHaveCount(0);
+  });
+
+  test('@mobile Mark paid from the block menu turns it Paid, fills Credits received, zeroes Remaining and lowers Still to pay', async ({ page }) => {
     test.slow();
     const api = makeApi(currentUser.cookie);
     await seedCardBill(api, { name: 'Pay Card One', last4: '7303', dueInDays: 2 });
@@ -192,44 +184,30 @@ test.describe('Statements page UI (@ui)', () => {
     const hero = page.getByTestId('statements-hero');
     await expect(hero).toContainText(inr(both));
 
+    const one = blockOf(page, 'Pay Card One');
+    await expect(one).toContainText(inr(remaining('Pay Card One'), true));
     await markPaidFromMenu(page, 'Pay Card One');
-    await expect(blockOf(page, 'Pay Card One').getByText(/^Paid on /)).toBeVisible();
+    await expect(one.getByText('Paid', { exact: true })).toBeVisible();
+    await expect(one.getByText('Remaining', { exact: true })).toBeVisible();
+    await expect(one).toContainText(inr(0, true));
+    await expect(one).toContainText(inr(remaining('Pay Card One'), true));
     await expect(hero).toContainText(inr(both - remaining('Pay Card One')));
-    await expect(blockOf(page, 'Pay Card Two').getByText('Due', { exact: true })).toBeVisible();
+    await expect(blockOf(page, 'Pay Card Two')).toContainText(/^.*Due \d/);
   });
 
-  test('@mobile a statement with missing details shows Fill in, which opens the edit dialog', async ({ page }) => {
+  test('@mobile Edit details from the block menu opens the edit dialog', async ({ page }) => {
     test.slow();
     const api = makeApi(currentUser.cookie);
-    const card = await createCreditCard(api, { name: 'Gap Card', last4: '7305' });
-    const periodEnd = istToday(-3);
-    const pdf = await genCardPdf({
-      issuer: 'HDFC Bank',
-      cardLast4: '7305',
-      statementDate: periodEnd,
-      periodStart: istToday(-32),
-      periodEnd,
-      previousBalance: 0,
-      paymentsReceived: 0,
-      financeCharges: 0,
-      creditLimit: 100000,
-      omitDueDate: true,
-      rows: [
-        { date: istToday(-20), description: 'AMAZON ONLINE SHOPPING', debit: 4500 },
-        { date: periodEnd, description: 'RESTAURANT DINING', debit: 1500 },
-      ],
-    });
-    await scriptLlm(api, 'statement-details', [{ json: {} }]);
-    await uploadAndIngest(api, card.id, [{ filename: 'gap-7305.pdf', buffer: pdf }]);
+    const card = await createCreditCard(api, { name: 'Edit Card', last4: '7305' });
+    await ingestCardStatement(api, card.id, '7305');
 
     await page.goto('/statements');
-    const block = blockOf(page, 'Gap Card');
-    await expect(block.getByText(/Missing from this statement: .*due date/)).toBeVisible();
-    await expect(async () => {
-      await block.getByRole('button', { name: 'Fill in' }).click();
-      await expect(page.getByRole('dialog', { name: 'Edit details' })).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 15000 });
-    await expect(page.getByRole('dialog', { name: 'Edit details' }).getByLabel('Due date')).toBeVisible();
+    const block = blockOf(page, 'Edit Card');
+    await block.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Edit details' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit details' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Due date')).toBeVisible();
   });
 
   test('@mobile a closed card with an unpaid bill is listed as Closed, and gone once paid and reloaded', async ({ page }) => {
@@ -247,6 +225,7 @@ test.describe('Statements page UI (@ui)', () => {
     const closedBlock = blockOf(page, 'Closed Owing Card');
     await expect(closedBlock).toHaveCount(1);
     await expect(closedBlock.getByText('Closed', { exact: true })).toBeVisible();
+    await expect(closedBlock.getByText('Remaining', { exact: true })).toBeVisible();
 
     await markPaidFromMenu(page, 'Closed Owing Card');
     await page.reload();

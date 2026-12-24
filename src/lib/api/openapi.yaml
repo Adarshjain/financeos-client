@@ -13793,6 +13793,19 @@ components:
       - name
       - total
       - transactionCount
+    BillSpendStatementTransactionsResponse:
+      type: object
+      properties:
+        statementId:
+          type: string
+          format: uuid
+        transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/BillSpendTransactionResponse"
+      required:
+      - statementId
+      - transactions
     BillSpendSummaryResponse:
       type: object
       properties:
@@ -13804,6 +13817,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BillSpendTransactionResponse"
+        largestByStatement:
+          type: array
+          items:
+            $ref: "#/components/schemas/BillSpendStatementTransactionsResponse"
         totalSpend:
           type: number
         transactionCount:
@@ -13812,6 +13829,7 @@ components:
       required:
       - categories
       - largest
+      - largestByStatement
       - totalSpend
       - transactionCount
     BillSpendTransactionResponse:
