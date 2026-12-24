@@ -30,10 +30,11 @@ test.describe('/ds Shell and Index UI (@ui)', () => {
     await expect(rail.getByRole('link', { name: 'Home' })).toBeVisible();
     await expect(rail.getByRole('link', { name: 'Inbox' })).toBeVisible();
 
-    // Group 2: Money -> Accounts, Transactions, Upcoming, Rewards
+    // Group 2: Money -> Accounts, Transactions, Statements, Upcoming, Rewards
     await expect(rail.getByText('Money')).toBeVisible();
     await expect(rail.getByRole('link', { name: 'Accounts' })).toBeVisible();
     await expect(rail.getByRole('link', { name: 'Transactions' })).toBeVisible();
+    await expect(rail.getByRole('link', { name: 'Statements', exact: true })).toBeVisible();
     await expect(rail.getByRole('link', { name: 'Upcoming' })).toBeVisible();
     await expect(rail.getByRole('link', { name: 'Rewards' })).toBeVisible();
 
@@ -62,6 +63,7 @@ test.describe('/ds Shell and Index UI (@ui)', () => {
       'Inbox',
       'Accounts',
       'Transactions',
+      'Statements',
       'Upcoming',
       'Rewards',
       'Investments',
@@ -145,6 +147,7 @@ test.describe('/ds Shell and Index UI (@ui)', () => {
     // Verify Section tiles in groups
     await expect(sheet.getByRole('link', { name: 'Accounts' })).toHaveAttribute('href', '/accounts');
     await expect(sheet.getByRole('link', { name: 'Transactions' })).toHaveAttribute('href', '/transactions');
+    await expect(sheet.getByRole('link', { name: 'Statements', exact: true })).toHaveAttribute('href', '/statements');
     await expect(sheet.getByRole('link', { name: 'Investments' })).toHaveAttribute('href', '/investments');
     await expect(sheet.getByRole('link', { name: 'Upcoming' })).toHaveAttribute('href', '/upcoming');
     await expect(sheet.getByRole('link', { name: 'Rewards' })).toHaveAttribute('href', '/rewards');

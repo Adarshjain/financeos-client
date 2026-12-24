@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { unwrapAction } from '@/lib/actionResult';
 import type { CardBillResponse, MarkBillPaidRequest, UpdateBillDetailsRequest } from '@/lib/api/types';
-import { loadBill, loadBills, markBillPaid, unmarkBillPaid, updateBillDetails } from '@/lib/query/actions/billActions';
+import { loadBill, loadBills, loadBillSpendSummary, markBillPaid, unmarkBillPaid, updateBillDetails } from '@/lib/query/actions/billActions';
 import { keys } from '@/lib/query/keys';
 
 /**
@@ -17,6 +17,23 @@ export function useBills(initialData?: CardBillResponse[], options: { accountId?
     queryKey: keys.bills.list(accountId ? { accountId } : {}),
     queryFn: () => unwrapAction(loadBills(accountId)),
     initialData,
+  });
+}
+
+/** The /statements list: every open card's bill plus closed cards that still owe. Key matches the server prefetch. */
+export function useStatementBills() {
+  return useQuery({
+    queryKey: keys.bills.statementList(),
+    queryFn: () => unwrapAction(loadBills(null, true)),
+  });
+}
+
+/** Spend summary for the /statements statements. Disabled with no ids. Key matches the server prefetch. */
+export function useBillSpendSummary(statementIds: string[]) {
+  return useQuery({
+    queryKey: keys.bills.spendSummary(statementIds),
+    queryFn: () => unwrapAction(loadBillSpendSummary(statementIds)),
+    enabled: statementIds.length > 0,
   });
 }
 

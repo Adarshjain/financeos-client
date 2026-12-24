@@ -111,11 +111,11 @@ describe('SearchProvider', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('lists the footer page Settings too', () => {
+  it('lists the footer page Settings too', async () => {
     renderShell();
     fireEvent.keyDown(document, { key: 'k', metaKey: true });
-    fireEvent.change(field(), { target: { value: 's' } });
-    fireEvent.click(screen.getByRole('option', { name: 'Settings' }));
+    fireEvent.change(field(), { target: { value: 'se' } });
+    fireEvent.click(await screen.findByRole('option', { name: 'Settings' }));
     expect(router.push).toHaveBeenCalledWith('/settings');
   });
 

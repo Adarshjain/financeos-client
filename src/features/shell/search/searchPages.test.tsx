@@ -11,7 +11,7 @@ describe('searchPages', () => {
     for (const label of [
       'Home', 'Settings', 'Tags', 'Import', 'Stocks & funds', 'EPF', 'NPS', 'Dividends', 'Corporate actions', 'F&O',
       'Instruments', 'Updates', 'Calendar', 'Which card?', 'Earning rules', 'Sync health', 'Connections', 'Imports',
-      'Notifications', 'AI', 'Debug', 'Loans', 'Import a file',
+      'Notifications', 'AI', 'Debug', 'Loans', 'Import a file', 'Statements',
     ]) {
       expect(labels(), label).toContain(label);
     }

@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/api/client';
 import { serverApi } from '@/lib/api/server';
 import type {
   AppLockStatus,
+  BillSpendSummaryResponse,
   BuiltinWidgetResponse,
   CardBillResponse,
   CorporateActionSuggestion,
@@ -1017,11 +1018,27 @@ export const gmailApi = {
 // ---------------------------------------------------------------------------
 
 export const billsApi = {
-  list: async (accountId?: string | null): Promise<CardBillResponse[]> => {
+  /** `includeClosedUnpaid` (all cards only) also lists closed cards whose bill is still open, partly paid or overdue. */
+  list: async (
+    accountId?: string | null,
+    options: { includeClosedUnpaid?: boolean } = {},
+  ): Promise<CardBillResponse[]> => {
     const { data } = await serverApi.GET('/api/v1/bills', {
-      params: { query: { accountId: accountId ?? undefined } },
+      params: {
+        query: {
+          accountId: accountId ?? undefined,
+          includeClosedUnpaid: options.includeClosedUnpaid ? true : undefined,
+        },
+      },
     });
     return (data as CardBillResponse[]) || [];
+  },
+  /** Debit spend across the given statements: category totals and the `top` largest transactions. */
+  spendSummary: async (statementIds: string[], top?: number): Promise<BillSpendSummaryResponse> => {
+    const { data } = await serverApi.GET('/api/v1/bills/spend-summary', {
+      params: { query: { statementIds, top } },
+    });
+    return data! as BillSpendSummaryResponse;
   },
 };
 

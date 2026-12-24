@@ -1172,6 +1172,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bills/spend-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["spendSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bills/{statementId}": {
         parameters: {
             query?: never;
@@ -6265,16 +6281,50 @@ export interface components {
             relationship?: "SELF" | "SPOUSE" | "PARENT" | "CHILD" | "SIBLING" | "OTHER";
         };
         BillDigestResponse: {
+            availableCreditLimit?: number | null;
             creditLimit?: number | null;
             feesAndCharges?: number | null;
             financeCharges?: number | null;
             paymentsReceived?: number | null;
+            previousBalance?: number | null;
+            /** Format: date */
+            previousPeriodEnd?: string | null;
+            previousTotalAmountDue?: number | null;
+            previousTotalPurchases?: number | null;
             rewardPointsBalance?: number | null;
             rewardPointsEarned?: number | null;
+            sharedLimitKey?: string | null;
             totalPurchases?: number | null;
             /** Format: int32 */
             transactionCount?: number | null;
             utilizationPct?: number | null;
+        };
+        BillSpendCategoryResponse: {
+            categoryKey?: string | null;
+            name: string;
+            total: number;
+            /** Format: int32 */
+            transactionCount: number;
+        };
+        BillSpendSummaryResponse: {
+            categories: components["schemas"]["BillSpendCategoryResponse"][];
+            largest: components["schemas"]["BillSpendTransactionResponse"][];
+            totalSpend: number;
+            /** Format: int32 */
+            transactionCount: number;
+        };
+        BillSpendTransactionResponse: {
+            /** Format: uuid */
+            accountId: string;
+            accountName: string;
+            amount: number;
+            categoryKey?: string | null;
+            categoryName?: string | null;
+            /** Format: date */
+            date: string;
+            description?: string | null;
+            /** Format: uuid */
+            transactionId: string;
         };
         BreakdownSectionData: {
             key: string;
@@ -6510,6 +6560,8 @@ export interface components {
             name: string;
         };
         CardBillResponse: {
+            /** Format: date */
+            accountClosedOn?: string | null;
             /** Format: uuid */
             accountId: string;
             accountName: string;
@@ -15495,6 +15547,7 @@ export interface operations {
         parameters: {
             query?: {
                 accountId?: string;
+                includeClosedUnpaid?: boolean;
             };
             header?: never;
             path?: never;
@@ -15543,6 +15596,38 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CardBillResponse"][];
+                };
+            };
+            /** @description Error response */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    spendSummary: {
+        parameters: {
+            query?: {
+                statementIds?: string[];
+                top?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BillSpendSummaryResponse"];
                 };
             };
             /** @description Error response */

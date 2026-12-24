@@ -144,6 +144,9 @@ export function DsIndexScreen() {
           <ListRow asChild title="Inbox" subtitle="/inbox" chevron>
             <Link href="/inbox" />
           </ListRow>
+          <ListRow asChild title="Statements" subtitle="/statements" chevron>
+            <Link href="/statements" />
+          </ListRow>
           <ListRow asChild title="Upcoming" subtitle="/upcoming" chevron>
             <Link href="/upcoming" />
           </ListRow>

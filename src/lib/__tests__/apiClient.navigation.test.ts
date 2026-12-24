@@ -90,6 +90,42 @@ describe('apiClient navigation helpers', () => {
     });
   });
 
+  describe('billsApi.list includeClosedUnpaid', () => {
+    it('sends includeClosedUnpaid=true when the option is set', async () => {
+      await billsApi.list(null, { includeClosedUnpaid: true });
+      const r = await lastRequest();
+      expect(r.url.pathname).toBe('/api/v1/bills');
+      expect(r.url.searchParams.get('includeClosedUnpaid')).toBe('true');
+      expect(r.url.searchParams.has('accountId')).toBe(false);
+    });
+
+    it.each([[undefined], [{}], [{ includeClosedUnpaid: false }]])('omits it for %j', async (options) => {
+      await billsApi.list(null, options);
+      expect((await lastRequest()).url.searchParams.has('includeClosedUnpaid')).toBe(false);
+    });
+  });
+
+  describe('billsApi.spendSummary', () => {
+    const summary = { totalSpend: 10, transactionCount: 1, categories: [], largest: [] };
+
+    it('repeats statementIds and sends top', async () => {
+      fetchSpy.mockResolvedValueOnce(json(summary));
+      expect(await billsApi.spendSummary(['s1', 's2'], 7)).toEqual(summary);
+      const r = await lastRequest();
+      expect(r.method).toBe('GET');
+      expect(r.url.pathname).toBe('/api/v1/bills/spend-summary');
+      expect(r.url.searchParams.getAll('statementIds')).toEqual(['s1', 's2']);
+      expect(r.url.searchParams.get('top')).toBe('7');
+    });
+
+    it('omits top when not given', async () => {
+      await billsApi.spendSummary(['s1']);
+      const r = await lastRequest();
+      expect(r.url.searchParams.getAll('statementIds')).toEqual(['s1']);
+      expect(r.url.searchParams.has('top')).toBe(false);
+    });
+  });
+
   describe('obligationsApi.getUpcoming', () => {
     it('sends months and joins kinds with a comma', async () => {
       await obligationsApi.getUpcoming(3, ['EMI', 'CARD_BILL']);

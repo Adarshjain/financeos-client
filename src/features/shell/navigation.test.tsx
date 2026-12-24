@@ -10,6 +10,7 @@ import {
   shellQuickAddItems,
   shellRailGroups,
   shellTabBarItemsFor,
+  shellTabSlotItems,
 } from './navigation';
 import { ShellRail, ShellTabBar } from './ShellNav';
 vi.mock('@/lib/query/hooks/useDataSourceIssues', () => ({ useDataSourceIssues: () => ({ connections: 0, failedJobs: 0, total: 0 }) }));
@@ -42,7 +43,7 @@ describe('shell navigation', () => {
     expect(shellRailGroups[0].items.map((i) => i.id)).toEqual(['home', 'inbox']);
 
     expect(shellRailGroups[1].label).toBe('Money');
-    expect(shellRailGroups[1].items.map((i) => i.id)).toEqual(['accounts', 'transactions', 'upcoming', 'rewards']);
+    expect(shellRailGroups[1].items.map((i) => i.id)).toEqual(['accounts', 'transactions', 'statements', 'upcoming', 'rewards']);
 
     expect(shellRailGroups[2].label).toBe('Wealth');
     expect(shellRailGroups[2].items.map((i) => i.id)).toEqual(['investments', 'lending']);
@@ -170,6 +171,20 @@ describe('shell navigation', () => {
     expect(rail.some((i) => i.id === 'loans')).toBe(false);
   });
 
+  it('Statements is a Money item after Transactions, in the rail and the More sheet, never in the tab bar or slot choices', () => {
+    const rail = shellRailGroups.flatMap((g) => g.items);
+    expect(rail.find((i) => i.id === 'statements')).toMatchObject({ label: 'Statements', href: '/statements', icon: 'file-text' });
+    expect(rail.find((i) => i.id === 'statements')?.countSource).toBeUndefined();
+    expect(shellMoreGroups[0].items.find((i) => i.id === 'statements')).toMatchObject({ label: 'Statements', href: '/statements' });
+    expect(shellMoreGroups[0].items.find((i) => i.id === 'statements')?.span).toBeUndefined();
+    for (const slot of ['accounts', 'lending', 'investments', 'upcoming'] as const) {
+      expect(shellTabBarItemsFor(slot).some((i) => i.id === 'statements')).toBe(false);
+    }
+    expect(Object.keys(shellTabSlotItems)).not.toContain('statements');
+    expect(getActiveNavItem('/statements')).toBe('statements');
+    expect(getActiveNavItem('/statementsx')).toBeUndefined();
+  });
+
   it('Rail and TabBar mark Inbox current on /inbox/updates, and the slot tab on its pages', () => {
     mockPathname = '/inbox/updates';
     const { unmount } = render(<ShellRail user={{ email: 'a@example.test' }} />);
@@ -248,7 +263,7 @@ describe('shell navigation', () => {
 
     expect(shellMoreGroups).toHaveLength(3);
     expect(shellMoreGroups.map((g) => g.label)).toEqual(['Money', 'Wealth', 'Insights']);
-    expect(shellMoreGroups[0].items.map((i) => i.label)).toEqual(['Accounts', 'Transactions', 'Upcoming', 'Rewards']);
+    expect(shellMoreGroups[0].items.map((i) => i.label)).toEqual(['Accounts', 'Transactions', 'Statements', 'Upcoming', 'Rewards']);
     expect(shellMoreGroups[1].items.map((i) => i.label)).toEqual(['Investments', 'Lending']);
     expect(shellMoreGroups[2].items.map((i) => [i.label, i.span])).toEqual([
       ['Dashboards', undefined],

@@ -2228,6 +2228,12 @@ paths:
         schema:
           type: string
           format: uuid
+      - in: query
+        name: includeClosedUnpaid
+        required: false
+        schema:
+          type: boolean
+          default: false
       responses:
         "200":
           content:
@@ -2281,6 +2287,39 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/CardBillResponse"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: Error response
+      tags:
+      - bill-controller
+  /api/v1/bills/spend-summary:
+    get:
+      operationId: spendSummary
+      parameters:
+      - in: query
+        name: statementIds
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+            format: uuid
+      - in: query
+        name: top
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/BillSpendSummaryResponse"
           description: OK
         default:
           content:
@@ -13649,6 +13688,10 @@ components:
     BillDigestResponse:
       type: object
       properties:
+        availableCreditLimit:
+          type: number
+          nullable: true
+          x-nullable: true
         creditLimit:
           type: number
           nullable: true
@@ -13665,12 +13708,33 @@ components:
           type: number
           nullable: true
           x-nullable: true
+        previousBalance:
+          type: number
+          nullable: true
+          x-nullable: true
+        previousPeriodEnd:
+          type: string
+          format: date
+          nullable: true
+          x-nullable: true
+        previousTotalAmountDue:
+          type: number
+          nullable: true
+          x-nullable: true
+        previousTotalPurchases:
+          type: number
+          nullable: true
+          x-nullable: true
         rewardPointsBalance:
           type: number
           nullable: true
           x-nullable: true
         rewardPointsEarned:
           type: number
+          nullable: true
+          x-nullable: true
+        sharedLimitKey:
+          type: string
           nullable: true
           x-nullable: true
         totalPurchases:
@@ -13686,6 +13750,79 @@ components:
           type: number
           nullable: true
           x-nullable: true
+    BillSpendCategoryResponse:
+      type: object
+      properties:
+        categoryKey:
+          type: string
+          nullable: true
+          x-nullable: true
+        name:
+          type: string
+        total:
+          type: number
+        transactionCount:
+          type: integer
+          format: int32
+      required:
+      - name
+      - total
+      - transactionCount
+    BillSpendSummaryResponse:
+      type: object
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/BillSpendCategoryResponse"
+        largest:
+          type: array
+          items:
+            $ref: "#/components/schemas/BillSpendTransactionResponse"
+        totalSpend:
+          type: number
+        transactionCount:
+          type: integer
+          format: int32
+      required:
+      - categories
+      - largest
+      - totalSpend
+      - transactionCount
+    BillSpendTransactionResponse:
+      type: object
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        accountName:
+          type: string
+        amount:
+          type: number
+        categoryKey:
+          type: string
+          nullable: true
+          x-nullable: true
+        categoryName:
+          type: string
+          nullable: true
+          x-nullable: true
+        date:
+          type: string
+          format: date
+        description:
+          type: string
+          nullable: true
+          x-nullable: true
+        transactionId:
+          type: string
+          format: uuid
+      required:
+      - accountId
+      - accountName
+      - amount
+      - date
+      - transactionId
     BreakdownSectionData:
       type: object
       properties:
@@ -14340,6 +14477,11 @@ components:
     CardBillResponse:
       type: object
       properties:
+        accountClosedOn:
+          type: string
+          format: date
+          nullable: true
+          x-nullable: true
         accountId:
           type: string
           format: uuid

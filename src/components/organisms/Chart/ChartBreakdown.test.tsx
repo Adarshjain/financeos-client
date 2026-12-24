@@ -286,3 +286,19 @@ describe('ChartBreakdown sub-rows and presses', () => {
     expect(screen.queryByText('Tap a row to expand it')).not.toBeInTheDocument();
   });
 });
+
+describe('ChartBreakdown wrapLabels', () => {
+  it('cuts row labels and sub-row captions by default', async () => {
+    view();
+    expect(cell('Food')).toHaveClass('truncate');
+    await user.click(screen.getByText('Food'));
+    expect(screen.getByText('Swiggy · 12 transactions')).toHaveClass('truncate');
+  });
+
+  it('wraps row labels and sub-row captions when wrapLabels is set', async () => {
+    view({ wrapLabels: true });
+    expect(cell('Food')).not.toHaveClass('truncate');
+    await user.click(screen.getByText('Food'));
+    expect(screen.getByText('Swiggy · 12 transactions')).not.toHaveClass('truncate');
+  });
+});

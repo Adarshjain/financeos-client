@@ -2,6 +2,7 @@
 
 import { serverApi } from '@/lib/api/server';
 import type {
+  BillSpendSummaryResponse,
   CardBillResponse,
   MarkBillPaidRequest,
   PaymentCandidateResponse,
@@ -13,9 +14,20 @@ import { action } from '@/lib/observability/action';
 /** Every open card's current bill, or one card's when `accountId` is given. */
 export const loadBills = action('query.bill.loadBills', createDomainAction(
   { fallbackError: "Couldn't load bills. Try again." },
-  async (accountId: string | null): Promise<CardBillResponse[]> => {
-    const { data } = await serverApi.GET('/api/v1/bills', { params: { query: accountId ? { accountId } : {} } });
+  async (accountId: string | null, includeClosedUnpaid = false): Promise<CardBillResponse[]> => {
+    const { data } = await serverApi.GET('/api/v1/bills', {
+      params: { query: { ...(accountId ? { accountId } : {}), ...(includeClosedUnpaid ? { includeClosedUnpaid: true } : {}) } },
+    });
     return data ?? [];
+  },
+));
+
+/** Debit spend on the given statements: category totals and the largest transactions. */
+export const loadBillSpendSummary = action('query.bill.loadBillSpendSummary', createDomainAction(
+  { fallbackError: "Couldn't load the spend on these statements. Try again." },
+  async (statementIds: string[], top?: number): Promise<BillSpendSummaryResponse> => {
+    const { data } = await serverApi.GET('/api/v1/bills/spend-summary', { params: { query: { statementIds, top } } });
+    return data!;
   },
 ));
 

@@ -32,6 +32,8 @@ export interface ChartBreakdownProps extends Omit<React.HTMLAttributes<HTMLDivEl
   onOpenRow?: (index: number) => void;
   /** Whether row `index` can open underlying data; without it every row can. */
   canOpenRow?: (index: number) => boolean;
+  /** Wrap long row labels and sub-row captions onto new lines instead of cutting them with an ellipsis. */
+  wrapLabels?: boolean;
 }
 
 interface Row {
@@ -65,7 +67,7 @@ const SERIES: ProgressBarColor[] = ['chart-1', 'chart-2', 'chart-3', 'chart-4', 
 const clamp = (n: number) => Math.min(100, Math.max(0, n));
 
 export const ChartBreakdown = forwardRef<HTMLDivElement, ChartBreakdownProps>(function ChartBreakdown(
-  { data, money, columns: wanted, bars, higherIsBetter, rowsLabel, onOpenRow, canOpenRow, ...props },
+  { data, money, columns: wanted, bars, higherIsBetter, rowsLabel, onOpenRow, canOpenRow, wrapLabels = false, ...props },
   ref,
 ) {
   const labelled = labelChartData(data);
@@ -130,7 +132,7 @@ export const ChartBreakdown = forwardRef<HTMLDivElement, ChartBreakdownProps>(fu
         meta: { size: 'fill', phone: 'main' },
         cell: ({ row }) => (
           <div className="flex flex-col gap-space-4 min-w-0">
-            <Text variant="body-strong" tone={row.original.isOther ? 'ink-2' : 'ink'} truncate>
+            <Text variant="body-strong" tone={row.original.isOther ? 'ink-2' : 'ink'} truncate={!wrapLabels}>
               {row.original.label}
             </Text>
             <ProgressBar value={row.original.bar} color={row.original.color} />
@@ -161,7 +163,7 @@ export const ChartBreakdown = forwardRef<HTMLDivElement, ChartBreakdownProps>(fu
       ),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shown, rowsLabel, field, aggregation, money, higherIsBetter],
+    [shown, rowsLabel, field, aggregation, money, higherIsBetter, wrapLabels],
   );
 
   const openable = (row: Row) => !!onOpenRow && !row.isOther && (canOpenRow ? canOpenRow(row.index) : true);
@@ -202,7 +204,7 @@ export const ChartBreakdown = forwardRef<HTMLDivElement, ChartBreakdownProps>(fu
         <div className="flex flex-col gap-space-4 px-space-14 py-space-10">
           {row.subRows.map((sub, i) => (
             <div key={i} className="flex items-baseline justify-between gap-space-12">
-              <Text variant="caption" tone="ink-2" truncate>
+              <Text variant="caption" tone="ink-2" truncate={!wrapLabels}>
                 {`${subRowDisplayLabel(row.label, valueLabel(sub.label, subLabels))} · ${txns(sub.count)}`}
               </Text>
               <Text variant="caption" tone="ink-2">

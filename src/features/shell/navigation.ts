@@ -51,7 +51,7 @@ export function shellTabBarItemsFor(slot: TabSlot = DEFAULT_TAB_SLOT): ShellTabB
 /**
  * Rail navigation groups (desktop left navigation):
  * - Home · Inbox
- * - Money: Accounts, Transactions, Upcoming, Rewards
+ * - Money: Accounts, Transactions, Statements, Upcoming, Rewards
  * - Wealth: Investments, Lending
  * - Insights: Dashboards, Reports, Ask
  * - footer: Data sources, Settings
@@ -69,6 +69,7 @@ export const shellRailGroups: ShellNavGroup[] = [
     items: [
       { id: 'accounts', label: 'Accounts', icon: 'wallet', href: '/accounts', also: ['/loans'] },
       { id: 'transactions', label: 'Transactions', icon: 'list-bullets', href: '/transactions' },
+      { id: 'statements', label: 'Statements', icon: 'file-text', href: '/statements' },
       { id: 'upcoming', label: 'Upcoming', icon: 'calendar', href: '/upcoming' },
       { id: 'rewards', label: 'Rewards', icon: 'gift', href: '/rewards' },
     ],
@@ -133,6 +134,7 @@ export const shellMoreGroups: ShellMoreGroup[] = [
     items: [
       { id: 'accounts', label: 'Accounts', icon: 'wallet', href: '/accounts' },
       { id: 'transactions', label: 'Transactions', icon: 'list-bullets', href: '/transactions' },
+      { id: 'statements', label: 'Statements', icon: 'file-text', href: '/statements' },
       { id: 'upcoming', label: 'Upcoming', icon: 'calendar', href: '/upcoming' },
       { id: 'rewards', label: 'Rewards', icon: 'gift', href: '/rewards' },
     ],
@@ -196,6 +198,7 @@ export type CrumbArea =
   | 'notifications'
   | 'accounts'
   | 'transactions'
+  | 'statements'
   | 'upcoming'
   | 'lendings'
   | 'loans'
@@ -226,6 +229,7 @@ export const crumbMap: Record<CrumbArea, CrumbEntry> = {
   notifications: { group: 'Inbox', label: 'Updates', href: appHref('/inbox/updates') },
   accounts: { group: 'Money', label: 'Accounts', href: appHref('/accounts') },
   transactions: { group: 'Money', label: 'Transactions', href: appHref('/transactions') },
+  statements: { group: 'Money', label: 'Statements', href: appHref('/statements') },
   upcoming: { group: 'Money', label: 'Upcoming', href: appHref('/upcoming') },
   lendings: { group: 'Wealth', label: 'Lending', href: appHref('/lending') },
   loans: { group: 'Money', label: 'Loans', href: appHref('/loans') },

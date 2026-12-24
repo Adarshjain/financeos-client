@@ -226,7 +226,8 @@
       "listSenders"
     ],
     "billsApi": [
-      "list"
+      "list",
+      "spendSummary"
     ],
     "inboxApi": [
       "list"

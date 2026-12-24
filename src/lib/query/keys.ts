@@ -227,8 +227,13 @@ export const keys = {
   bills: {
     all: ['bills'] as const,
     /** All cards, or one card when `accountId` is given. */
-    list: (params: { accountId?: string | null } = {}) =>
+    list: (params: { accountId?: string | null; includeClosedUnpaid?: boolean } = {}) =>
       [...keys.bills.all, 'list', params] as const,
+    /** The /statements list: every open card plus closed cards that still owe. The page's server prefetch and its hook both use it. */
+    statementList: () => [...keys.bills.all, 'list', { includeClosedUnpaid: true }] as const,
+    /** Spend on a set of statements (ids sorted by the caller so the key is stable). */
+    spendSummary: (statementIds: string[], top?: number) =>
+      [...keys.bills.all, 'spendSummary', statementIds, top ?? null] as const,
     /** A bill is keyed by its statement. */
     byStatement: (statementId: string) => [...keys.bills.all, 'detail', statementId] as const,
     /** Bank debits that could be a statement's payment, for one amount (null = what is left). */
