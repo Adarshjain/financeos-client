@@ -6,7 +6,7 @@ const HEX = /^[0-9a-f]{16,}$/i;
 export const KNOWN_ROOT_SEGMENTS: readonly string[] = [
   'accounts', 'api', 'auth', 'chat', 'dashboard', 'dashboards', 'data-sources', 'ds', 'home', 'import', 'inbox',
   'investments', 'lending', 'loans', 'locked', 'login', 'notifications', 'offline', 'reports', 'rewards', 'settings',
-  'signup', 'transactions', 'upcoming', 'welcome',
+  'signup', 'statements', 'transactions', 'upcoming', 'welcome',
 ];
 
 function isIdSegment(seg: string): boolean {
