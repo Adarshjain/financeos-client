@@ -27,6 +27,7 @@ const accounts = [
 ];
 vi.mock('@/lib/query/hooks/useAccounts', () => ({ useAccounts: () => ({ data: accounts }) }));
 vi.mock('@/lib/query/hooks/useTags', () => ({ useTags: () => ({ data: [] }) }));
+vi.mock('@/lib/query/hooks/useCategoryList', () => ({ useCategoryList: () => ({ list: [], isLoading: false, isError: false }) }));
 
 let config: { defaultRewardType: string; pointValueInr: number | null } = { defaultRewardType: 'POINTS', pointValueInr: 0.5 };
 const updateConfig = vi.fn();

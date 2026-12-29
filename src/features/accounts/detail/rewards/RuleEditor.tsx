@@ -7,6 +7,7 @@ import { useRewardCapBuckets } from '@/features/rewards/queries/useRewardCapBuck
 import { RuleDialog } from '@/features/rewards/rules-page/rules/RuleDialog';
 import { RulesRefreshProvider } from '@/features/rewards/rules-page/rulesRefresh';
 import { useAccounts } from '@/lib/query/hooks/useAccounts';
+import { useCategoryList } from '@/lib/query/hooks/useCategoryList';
 import { useTags } from '@/lib/query/hooks/useTags';
 import type { RewardRule } from '@/lib/rewards.types';
 import { AccountType } from '@/lib/types';
@@ -33,6 +34,7 @@ export function RuleEditor({
   const router = useAppRouter();
   const refresh = React.useCallback(() => router.refresh(), [router]);
   const categories = useTags().data ?? [];
+  const { list: categoryList } = useCategoryList();
   const bucketsQuery = useRewardCapBuckets(accountId);
   const capBuckets = bucketsQuery.data ?? [];
   const account = useAccounts().data?.find((a) => a.id === accountId);
@@ -45,6 +47,7 @@ export function RuleEditor({
         accountId={accountId}
         rule={rule}
         categories={categories}
+        categoryList={categoryList}
         capBuckets={capBuckets}
         capBucketsLoading={bucketsQuery.isLoading}
         cardholders={cardholders}

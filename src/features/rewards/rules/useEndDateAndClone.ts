@@ -28,12 +28,15 @@ export function useEndDateAndClone(onEnded: (updated: RewardRule) => void, notif
       {
         id: rule.id,
         body: {
+          cardholderId: rule.cardholderId,
+          counterScope: rule.counterScope,
           name: rule.name,
           priority: rule.priority,
           stacking: rule.stacking,
           activeFrom: rule.activeFrom,
           activeTo: today,
           categoryIds: rule.categories?.map((c) => c.id),
+          categoryKeys: rule.categoryKeys ?? [],
           mccs: rule.mccs ?? undefined,
           channels: rule.channels ?? undefined,
           daysOfWeek: rule.daysOfWeek ?? undefined,

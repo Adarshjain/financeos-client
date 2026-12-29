@@ -1,6 +1,8 @@
 import { daysBetween } from '@/features/accounts/detail/overview/overviewDatesModel';
 import type { RewardsWindow } from '@/features/accounts/detail/overview/rewardsWindowModel';
+import { ruleCategoryName } from '@/features/rewards/rules/ruleCategories';
 import { parsePage, setPageParam } from '@/features/shell/pagination';
+import type { CategoryDef } from '@/lib/categoryList.types';
 import { formatDateRangeCompressed } from '@/lib/date-range';
 import { formatCount, formatDate, formatMoney, formatPercent, pluralize } from '@/lib/format';
 import type { CapWindow, MilestoneStatus, RewardLine, RewardReport, RewardRule, RewardRuleBreakdown } from '@/lib/rewards.types';
@@ -435,13 +437,16 @@ const CAP_NOUN: Record<CapWindow, string> = {
   ANNIVERSARY_YEAR: 'year',
 };
 
-export function ruleDescription(rule: RewardRule): string {
+export function ruleDescription(rule: RewardRule, categoryList: readonly CategoryDef[] = []): string {
   const cash = rule.rewardType === 'CASH';
   const parts: string[] = [];
-  const noCriteria =
-    !rule.mccs?.length && !rule.categories?.length && !rule.merchantPattern;
+  const categories = [
+    ...(rule.categoryKeys ?? []).map((k) => ruleCategoryName(categoryList, k)),
+    ...(rule.categories ?? []).map((c) => c.name),
+  ];
+  const noCriteria = !rule.mccs?.length && !categories.length && !rule.merchantPattern;
   if (rule.mccs?.length) parts.push(`MCC ${rule.mccs.join(' ')}`);
-  else if (rule.categories?.length) parts.push(rule.categories.map((c) => c.name).join(', '));
+  else if (categories.length) parts.push(categories.join(', '));
   else if (rule.merchantPattern) parts.push(`"${rule.merchantPattern}"`);
 
   if (rule.tiers?.length) parts.push('tiered');
@@ -459,7 +464,7 @@ export function ruleDescription(rule: RewardRule): string {
 }
 
 /** One row per rule, highest priority first as the server evaluates them (first match wins), with what each earned this year. Falls back to the report's rules when the rule list failed. */
-export function ruleLines(rules: readonly RewardRule[] | null, report: RewardReport): RuleLine[] {
+export function ruleLines(rules: readonly RewardRule[] | null, report: RewardReport, categoryList: readonly CategoryDef[] = []): RuleLine[] {
   const earnedFor = (id: string) => {
     const b = report.rules.find((r) => r.ruleId === id);
     if (!b) return pts(0);
@@ -468,7 +473,7 @@ export function ruleLines(rules: readonly RewardRule[] | null, report: RewardRep
   if (rules && rules.length > 0) {
     return [...rules]
       .sort((a, b) => b.priority - a.priority)
-      .map((r) => ({ id: r.id, title: r.name, description: ruleDescription(r), earned: earnedFor(r.id) }));
+      .map((r) => ({ id: r.id, title: r.name, description: ruleDescription(r, categoryList), earned: earnedFor(r.id) }));
   }
   return report.rules.map((r) => ({ id: r.ruleId, title: r.name, description: '', earned: earnedFor(r.ruleId) }));
 }

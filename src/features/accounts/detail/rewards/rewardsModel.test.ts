@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { CATEGORY_LIST_FIXTURE } from '@/lib/categoryList.fixtures';
 import type { MilestoneStatus, RewardLine, RewardReport, RewardRule } from '@/lib/rewards.types';
 import { pinClock } from '@/test/pinClock';
 
@@ -273,10 +274,23 @@ describe('rules', () => {
     expect(ruleDescription(rule2)).toBe('4 pts / ₹150 · everything else');
     expect(ruleDescription({ ...baseRule, id: 'x', name: 'x', priority: 1, accrualType: 'PERCENT', percentRate: 5, merchantPattern: 'Swiggy' })).toBe('"Swiggy" · 5%');
   });
+  it('names fixed categories, then tags, instead of calling the rule a catch-all', () => {
+    const keyed = { ...rule2, mccs: [], categoryKeys: ['food.delivery', 'groceries'] };
+    expect(ruleDescription(keyed, CATEGORY_LIST_FIXTURE)).toBe('Food · Delivery, Groceries · 4 pts / ₹150');
+    expect(ruleDescription({ ...keyed, categories: [{ id: 't', name: 'Trip' }] }, CATEGORY_LIST_FIXTURE)).toBe('Food · Delivery, Groceries, Trip · 4 pts / ₹150');
+  });
+  it('shows an unknown category key as it is, and keeps the MCC line first', () => {
+    expect(ruleDescription({ ...rule2, mccs: [], categoryKeys: ['retired.key'] }, CATEGORY_LIST_FIXTURE)).toBe('retired.key · 4 pts / ₹150');
+    expect(ruleDescription({ ...rule1, categoryKeys: ['food'] }, CATEGORY_LIST_FIXTURE)).toBe('MCC 5812 5814 · 20 pts / ₹150 · cap 5,000 / month');
+  });
   it('lists rules by priority with earned points', () => {
     const lines = ruleLines([rule2, rule1], report);
     expect(lines.map((l) => l.title)).toEqual(['5X on dining', 'Base']);
     expect(lines.map((l) => l.earned)).toEqual(['0 pts', '2,180 pts']);
+  });
+  it('names fixed categories on the rule lines from the list', () => {
+    const [line] = ruleLines([{ ...rule2, categoryKeys: ['food'] }], report, CATEGORY_LIST_FIXTURE);
+    expect(line.description).toBe('Food · 4 pts / ₹150');
   });
   it('falls back to the report when the rule list failed', () => {
     expect(ruleLines(null, report)).toEqual([

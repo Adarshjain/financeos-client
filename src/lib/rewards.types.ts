@@ -143,6 +143,7 @@ export interface RewardRule {
   activeFrom?: string | null;
   activeTo?: string | null;
   categories?: Tag[];
+  categoryKeys?: string[];
   mccs?: string[];
   channels?: TransactionChannel[];
   daysOfWeek?: DayOfWeek[];
@@ -183,6 +184,7 @@ export interface RewardRuleRequest {
   activeFrom?: string | null;
   activeTo?: string | null;
   categoryIds?: string[];
+  categoryKeys?: string[];
   mccs?: string[];
   channels?: TransactionChannel[];
   daysOfWeek?: DayOfWeek[];

@@ -2,6 +2,7 @@
 
 import { useRewardRulePreview } from '@/features/rewards/preview/useRewardRulePreview';
 import type { RewardNotifier } from '@/features/rewards/rewardNotifier';
+import type { CategoryDef } from '@/lib/categoryList.types';
 import { RewardCapBucket, RewardRule, RewardType } from '@/lib/rewards.types';
 import { Tag } from '@/lib/tags.types';
 
@@ -11,6 +12,8 @@ import { useRewardRuleFormSubmit } from './useRewardRuleFormSubmit';
 interface UseRewardRuleFormProps {
   accountId: string;
   categories: Tag[];
+  /** The fixed category list. */
+  categoryList: readonly CategoryDef[];
   capBuckets: RewardCapBucket[];
   defaultRewardType: RewardType;
   rule?: RewardRule;
@@ -31,6 +34,7 @@ interface UseRewardRuleFormProps {
 export function useRewardRuleForm({
   accountId,
   categories,
+  categoryList,
   capBuckets,
   defaultRewardType,
   rule,
@@ -40,7 +44,7 @@ export function useRewardRuleForm({
   notify,
 }: UseRewardRuleFormProps) {
   const fields = useRewardRuleFormFields({ categories, defaultRewardType, rule, cloneFrom });
-  const preview = useRewardRulePreview(fields);
+  const preview = useRewardRulePreview(fields, categoryList);
   const { isUpdateMode, isSubmitting, onSubmit } = useRewardRuleFormSubmit({
     accountId,
     capBuckets,

@@ -2,15 +2,19 @@
 
 import { useMemo } from 'react';
 
+import type { CategoryDef } from '@/lib/categoryList.types';
 import { formatMoney, formatQuantity } from '@/lib/format';
 
 import type { RewardRuleFormFields } from '../rules/form/useRewardRuleFormFields';
 
 /** The "test this rule" live preview — replays the same matching + accrual logic the engine runs server-side. */
-export function useRewardRulePreview(fields: RewardRuleFormFields): { matched: boolean; text: string } | null {
+export function useRewardRulePreview(
+  fields: RewardRuleFormFields,
+  categoryList: readonly CategoryDef[],
+): { matched: boolean; text: string } | null {
   const {
-    previewAmount, previewDescription, previewMcc, previewChannel, previewCategories, previewEmi, previewIntl,
-    selectedCategories, mccText, merchantPattern, merchantMatch, channels, minAmount, maxAmount,
+    previewAmount, previewDescription, previewMcc, previewChannel, previewCategories, previewCategoryKey,
+    previewEmi, previewIntl, selectedCategories, selectedCategoryKeys, mccText, merchantPattern, merchantMatch, channels, minAmount, maxAmount,
     emiTreatment, intlTreatment, rewardType, accrualType, percentRate, rounding, slabSize, pointsPerSlab,
     pointPrecision, isTiered, tierRows,
   } = fields;
@@ -23,14 +27,19 @@ export function useRewardRulePreview(fields: RewardRuleFormFields): { matched: b
       .split(',')
       .map((m) => m.trim())
       .filter(Boolean);
-    const hasCategoryPredicate = selectedCategories.length > 0;
+    const hasCategoryPredicate = selectedCategories.length > 0 || selectedCategoryKeys.length > 0;
     const hasMccPredicate = ruleMccs.length > 0;
     if (hasCategoryPredicate || hasMccPredicate) {
-      const categoryHit =
-        hasCategoryPredicate &&
-        previewCategories.some((pc) =>
-          selectedCategories.some((sc) => sc.id === pc.id)
-        );
+      const tagHit = previewCategories.some((pc) =>
+        selectedCategories.some((sc) => sc.id === pc.id)
+      );
+      // A picked sub-category also counts for a rule naming its parent category.
+      const parentKey = categoryList.find((c) => c.subs.some((s) => s.key === previewCategoryKey))?.key;
+      const keyHit =
+        !!previewCategoryKey &&
+        (selectedCategoryKeys.includes(previewCategoryKey) ||
+          (!!parentKey && selectedCategoryKeys.includes(parentKey)));
+      const categoryHit = tagHit || keyHit;
       const mccHit =
         hasMccPredicate &&
         !!previewMcc.trim() &&
@@ -181,9 +190,12 @@ export function useRewardRulePreview(fields: RewardRuleFormFields): { matched: b
     previewMcc,
     previewChannel,
     previewCategories,
+    previewCategoryKey,
     previewEmi,
     previewIntl,
     selectedCategories,
+    selectedCategoryKeys,
+    categoryList,
     mccText,
     merchantPattern,
     merchantMatch,

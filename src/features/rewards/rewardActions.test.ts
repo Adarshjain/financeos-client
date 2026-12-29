@@ -110,3 +110,13 @@ describe('rewards write actions', () => {
     expect(api.POST).toHaveBeenCalledWith('/api/v1/reward-recommendations', { body });
   });
 });
+
+describe('reward rule bodies', () => {
+  it.each([[['food', 'food.delivery']], [[]], [undefined]])('passes category keys %j through on create and update', async (categoryKeys) => {
+    const body = { accountId: 'a', name: 'n', priority: 1, accrualType: 'PERCENT' as const, categoryKeys };
+    await actions.createRewardRule(body);
+    expect(api.POST.mock.calls[0][1].body.categoryKeys).toEqual(categoryKeys);
+    await actions.updateRewardRule('r1', body);
+    expect(api.PUT.mock.calls[0][1].body.categoryKeys).toEqual(categoryKeys);
+  });
+});

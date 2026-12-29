@@ -60,6 +60,7 @@ export function useRewardRuleFormFields({
       ? source.categories.map((c) => categories.find((x) => x.id === c.id) ?? c)
       : []
   );
+  const [selectedCategoryKeys, setSelectedCategoryKeys] = useState<string[]>(source?.categoryKeys ?? []);
   const [mccText, setMccText] = useState(source?.mccs?.join(', ') ?? '');
   const [channels, setChannels] = useState<TransactionChannel[]>(source?.channels ?? []);
   const [daysOfWeek, setDaysOfWeek] = useState<DayOfWeek[]>(source?.daysOfWeek ?? []);
@@ -127,6 +128,7 @@ export function useRewardRuleFormFields({
   const [previewMcc, setPreviewMcc] = useState('');
   const [previewChannel, setPreviewChannel] = useState<TransactionChannel | 'NONE'>('NONE');
   const [previewCategories, setPreviewCategories] = useState<Tag[]>([]);
+  const [previewCategoryKey, setPreviewCategoryKey] = useState('');
   const [previewEmi, setPreviewEmi] = useState(false);
   const [previewIntl, setPreviewIntl] = useState(false);
 
@@ -138,6 +140,7 @@ export function useRewardRuleFormFields({
     activeFrom, setActiveFrom,
     activeTo, setActiveTo,
     selectedCategories, setSelectedCategories,
+    selectedCategoryKeys, setSelectedCategoryKeys,
     mccText, setMccText,
     channels, setChannels,
     daysOfWeek, setDaysOfWeek,
@@ -169,6 +172,7 @@ export function useRewardRuleFormFields({
     previewMcc, setPreviewMcc,
     previewChannel, setPreviewChannel,
     previewCategories, setPreviewCategories,
+    previewCategoryKey, setPreviewCategoryKey,
     previewEmi, setPreviewEmi,
     previewIntl, setPreviewIntl,
   };

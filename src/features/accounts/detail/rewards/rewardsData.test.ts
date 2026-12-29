@@ -10,9 +10,12 @@ vi.mock('@/lib/api/server', () => ({
 }));
 
 const getRewardLines = vi.fn();
+const listRules = vi.fn();
+const fetchCategoryList = vi.fn();
+vi.mock('@/lib/categoryList.server', () => ({ fetchCategoryList: () => fetchCategoryList() }));
 vi.mock('@/lib/apiClient', () => ({
   rewardsApi: {
-    listRules: vi.fn().mockResolvedValue([]),
+    listRules: (id: string) => listRules(id),
     getReport: vi.fn().mockResolvedValue({ summary: {}, rules: [], milestones: [] }),
     getRewardLines: (p: unknown) => getRewardLines(p),
   },
@@ -22,7 +25,30 @@ const account: Account = { id: 'c1', type: AccountType.CREDIT_CARD, name: 'Card'
 const page = (number: number, content: unknown[]) => ({ content, totalElements: 30, totalPages: 2, size: 25, number });
 
 describe('loadRewardsTabData', () => {
-  beforeEach(() => getRewardLines.mockReset());
+  beforeEach(() => {
+    getRewardLines.mockReset();
+    fetchCategoryList.mockReset();
+    listRules.mockResolvedValue([]);
+  });
+
+  it('loads the category list only when a rule names fixed categories', async () => {
+    getRewardLines.mockResolvedValue(page(0, [{}]));
+    listRules.mockResolvedValue([{ id: 'r1', categoryKeys: [] }]);
+    expect((await loadRewardsTabData(account, '2026-10-13', undefined)).categoryList).toBeNull();
+    expect(fetchCategoryList).not.toHaveBeenCalled();
+    listRules.mockResolvedValue([{ id: 'r1', categoryKeys: ['food'] }]);
+    fetchCategoryList.mockResolvedValue([{ key: 'food', name: 'Food' }]);
+    expect((await loadRewardsTabData(account, '2026-10-13', undefined)).categoryList).toEqual([{ key: 'food', name: 'Food' }]);
+  });
+
+  it('keeps the rest of the tab when the category list fails', async () => {
+    getRewardLines.mockResolvedValue(page(0, [{}]));
+    listRules.mockResolvedValue([{ id: 'r1', categoryKeys: ['food'] }]);
+    fetchCategoryList.mockRejectedValue(new Error('down'));
+    const data = await loadRewardsTabData(account, '2026-10-13', undefined);
+    expect(data.categoryList).toBeNull();
+    expect(data.rules).toHaveLength(1);
+  });
 
   it('refetches the last page when the requested page is past the end', async () => {
     getRewardLines.mockResolvedValueOnce(page(4, [])).mockResolvedValueOnce(page(1, [{}]));

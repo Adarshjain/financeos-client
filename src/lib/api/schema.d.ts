@@ -11477,6 +11477,7 @@ export interface components {
             /** Format: uuid */
             cardholderId?: string;
             categoryIds?: string[];
+            categoryKeys?: string[];
             channels?: string[];
             counterScope?: string | null;
             daysOfWeek?: string[];
@@ -11524,6 +11525,7 @@ export interface components {
             /** Format: uuid */
             cardholderId?: string | null;
             categories: components["schemas"]["TagResponse"][];
+            categoryKeys: string[];
             channels: ("ONLINE" | "POS" | "UPI" | "CONTACTLESS" | "ATM" | "OTHER")[];
             /** @enum {string} */
             counterScope: "ACCOUNT" | "PER_CARDHOLDER";

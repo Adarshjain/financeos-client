@@ -166,6 +166,26 @@ test.describe('Reward reports API (@api)', () => {
     expect(Object.keys(byReason)).not.toContain('NO_RULE');
   });
 
+  test('a rule with only a fixed category earns on a debit in that category and on no other', async ({ request }) => {
+    const { api } = await freshUser(request, 'reward-reports');
+    const month = fixedMonth();
+    const { account } = await createRewardCard(api, { name: 'Fixed Category Card' });
+    const rule = await createRewardRule(api, account.id, { name: 'Food 5%', percentRate: 5, categoryKeys: ['food'] });
+    const food = await createTransaction(api, account.id, {
+      amount: -1000,
+      date: day(month, 5),
+      categoryKey: 'food',
+      subcategoryKey: 'food.delivery',
+    });
+    const other = await createTransaction(api, account.id, { amount: -400, date: day(month, 6), categoryKey: 'groceries' });
+
+    const content = (await lines(api, account.id, month.from, month.to)).content ?? [];
+    expect(content.find((l) => l.transactionId === food.id)).toMatchObject({ ruleId: rule.id, earned: 50 });
+    const unmatched = content.find((l) => l.transactionId === other.id);
+    expect(unmatched?.reason).toBe('NO_RULE');
+    expect(unmatched?.ruleId ?? null).toBeNull();
+  });
+
   test('an ADDITIVE-only match produces no NO_RULE line', async ({ request }) => {
     const { api } = await freshUser(request, 'reward-reports');
     const month = fixedMonth();

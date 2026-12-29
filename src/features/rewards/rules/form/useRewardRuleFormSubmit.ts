@@ -36,7 +36,7 @@ export function useRewardRuleFormSubmit({
   const isSubmitting = createRule.isPending || updateRuleMutation.isPending;
 
   const {
-    name, cardId, counterScope, stacking, activeFrom, activeTo, selectedCategories, mccText, channels,
+    name, cardId, counterScope, stacking, activeFrom, activeTo, selectedCategories, selectedCategoryKeys, mccText, channels,
     daysOfWeek, merchantPattern, merchantMatch, minAmount, maxAmount, emiTreatment, intlTreatment, feeTreatment,
     rewardType, accrualType, percentRate, rounding, slabSize, pointsPerSlab, pointPrecision, isTiered, tierWindow,
     tierRows, perTxnCap, capMode, periodCap, capWindow, capBucketId, onCapExhausted,
@@ -129,6 +129,7 @@ export function useRewardRuleFormSubmit({
       activeFrom: activeFrom ? toCalendarDate(activeFrom) : null,
       activeTo: activeTo ? toCalendarDate(activeTo) : null,
       categoryIds: selectedCategories.map((c) => c.id),
+      categoryKeys: selectedCategoryKeys,
       mccs,
       channels,
       daysOfWeek,

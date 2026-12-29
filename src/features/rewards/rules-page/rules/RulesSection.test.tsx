@@ -84,6 +84,10 @@ vi.mock('@/features/rewards/queries/useRewardRecommendMutations', () => ({
 vi.mock('@/lib/query/hooks/useTags', () => ({
   useTags: () => ({ data: [{ id: 'k1', name: 'Dining' }, { id: 'k2', name: 'Fuel' }] }),
 }));
+vi.mock('@/lib/query/hooks/useCategoryList', async () => {
+  const { CATEGORY_LIST_FIXTURE } = await import('@/lib/categoryList.fixtures');
+  return { useCategoryList: () => ({ list: CATEGORY_LIST_FIXTURE, isLoading: false, isError: false }) };
+});
 vi.mock('@/lib/query/hooks/useAccounts', () => ({
   useAccounts: () => ({
     data: [
@@ -289,6 +293,18 @@ describe('the row menu', () => {
       expect.anything(),
     );
     await waitFor(() => expect(screen.getByText('Add rule')).toBeInTheDocument());
+  });
+
+  it('End & clone keeps the rule’s card and counter scope, on the ended rule and its successor', async () => {
+    rules = [rule({ cardholderId: 'h1', counterScope: 'PER_CARDHOLDER' })];
+    update.mockImplementation((_a: unknown, opts: { onSuccess: (r: RewardRule) => void }) => opts.onSuccess(rules[0]));
+    renderSection();
+    await pressRow('5X on dining');
+    await pickMenu('End & clone');
+    expect(update.mock.calls[0][0].body).toMatchObject({ cardholderId: 'h1', counterScope: 'PER_CARDHOLDER' });
+    await screen.findByText('Add rule');
+    fireEvent.click(screen.getByRole('button', { name: 'Save & recompute' }));
+    expect(create.mock.calls[0][0]).toMatchObject({ cardholderId: 'h1', counterScope: 'PER_CARDHOLDER' });
   });
 
   it('Delete confirms with the Legacy words, then removes the rule and says so', async () => {
@@ -750,5 +766,25 @@ describe('Test this rule result', () => {
     expect(dialog).toHaveAttribute('data-id', 'r1');
     await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Close add' }));
     expect(screen.queryByText(/to a dashboard/)).toBeNull();
+  });
+});
+
+describe('RulesSection fixed categories', () => {
+  it('names a rule’s fixed categories beside its tags', () => {
+    rules = [rule({ mccs: [], categoryKeys: ['food.delivery', 'groceries'], categories: [{ id: 'k2', name: 'Fuel' }] })];
+    renderSection();
+    expect(screen.getByText('Food · Delivery, Groceries, Fuel')).toBeInTheDocument();
+  });
+
+  it.each([
+    [['food'], ['food']],
+    [undefined, []],
+  ])('End & clone re-sends the category keys %j', async (categoryKeys, sent) => {
+    rules = [rule({ categoryKeys })];
+    update.mockImplementation((_a: unknown, opts: { onSuccess: (r: RewardRule) => void }) => opts.onSuccess(rules[0]));
+    renderSection();
+    await pressRow('5X on dining');
+    await pickMenu('End & clone');
+    expect(update.mock.calls[0][0].body.categoryKeys).toEqual(sent);
   });
 });

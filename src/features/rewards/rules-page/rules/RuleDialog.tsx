@@ -18,7 +18,9 @@ import {
   MERCHANT_MATCH_LABELS,
 } from '@/features/rewards/rules/form/constants';
 import { useRewardRuleForm } from '@/features/rewards/rules/form/useRewardRuleForm';
+import { ruleCategoryOptionsWith } from '@/features/rewards/rules/ruleCategories';
 import type { Cardholder } from '@/lib/account.types';
+import type { CategoryDef } from '@/lib/categoryList.types';
 import { todayInAppZone } from '@/lib/date-range';
 import type {
   AccrualType,
@@ -52,7 +54,10 @@ export interface RuleDialogProps {
   rule?: RewardRule;
   /** A new rule prefilled from this one (Clone, End & clone). */
   cloneFrom?: RewardRule;
+  /** The user's tags. */
   categories: Tag[];
+  /** The fixed category list. */
+  categoryList: CategoryDef[];
   capBuckets: RewardCapBucket[];
   /** The buckets are still loading: don't claim there are none yet. */
   capBucketsLoading?: boolean;
@@ -131,6 +136,7 @@ export function RuleDialog({
   rule,
   cloneFrom,
   categories,
+  categoryList,
   capBuckets,
   capBucketsLoading = false,
   cardholders,
@@ -143,6 +149,7 @@ export function RuleDialog({
   const f = useRewardRuleForm({
     accountId,
     categories,
+    categoryList,
     capBuckets,
     defaultRewardType,
     rule,
@@ -166,7 +173,7 @@ export function RuleDialog({
   React.useEffect(() => () => window.clearTimeout(scrollTimer.current), []);
   const points = f.rewardType === 'POINTS';
   const unit = points ? '(pts)' : '(₹)';
-  const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name }));
+  const tagOptions = categories.map((c) => ({ value: c.id, label: c.name }));
   const iso = (d: Date | undefined) => (d ? toCalendarDate(d) : '');
   const pickDate = (set: (d?: Date) => void) => (v: string | { start?: string; end?: string }) =>
     set(typeof v === 'string' && v ? parseCalendarDate(v) : undefined);
@@ -251,7 +258,16 @@ export function RuleDialog({
                 multiple
                 searchable
                 placeholder="Any"
-                options={categoryOptions}
+                options={ruleCategoryOptionsWith(categoryList, f.selectedCategoryKeys)}
+                value={f.selectedCategoryKeys}
+                onValueChange={(v) => f.setSelectedCategoryKeys(asList(v))}
+              />
+              <Select
+                label="Tags"
+                multiple
+                searchable
+                placeholder="Any"
+                options={tagOptions}
                 value={f.selectedCategories.map((c) => c.id)}
                 onValueChange={(v) =>
                   f.setSelectedCategories(asList(v).flatMap((id) => categories.find((c) => c.id === id) ?? []))
@@ -532,7 +548,7 @@ export function RuleDialog({
                 }
               }}
             >
-              <RuleTester f={f} categories={categories} />
+              <RuleTester f={f} categories={categories} categoryList={categoryList} />
             </Dialog.Section>
           </form>
         </Dialog.Body>

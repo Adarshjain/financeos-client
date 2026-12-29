@@ -1,3 +1,4 @@
+import { expectStatus } from '../fixtures/api';
 import { ensurePrimaryCardholder } from '../fixtures/seed/accounts';
 import { createRewardCard, createRewardRule } from '../fixtures/seed/rewards';
 import { createCategory } from '../fixtures/seed/transactions';
@@ -202,6 +203,34 @@ test.describe('Reward Rules API (@api)', () => {
     expect(rules[1].priority).toBe(2);
     expect(rules[2].id).toBe(ruleB.id);
     expect(rules[2].priority).toBe(1);
+  });
+
+  test('fixed category keys: create round-trips sorted, omitting keeps them, an empty list clears, unknown is 400', async ({ api }) => {
+    const { account } = await createRewardCard(api, { name: 'Category Keys CC' });
+    const created = await createRewardRule(api, account.id, {
+      name: 'Food and groceries',
+      categoryKeys: ['groceries', 'food.delivery'],
+    });
+    expect(created.categoryKeys).toEqual(['food.delivery', 'groceries']);
+    expect(created.categories).toEqual([]);
+
+    const body = { accountId: account.id, name: 'Food and groceries', priority: 10, accrualType: 'PERCENT' as const, percentRate: 1 };
+    const put = (categoryKeys?: string[]) =>
+      api.PUT('/api/v1/reward-rules/{id}', { params: { path: { id: created.id } }, body: { ...body, categoryKeys } });
+
+    const kept = await put();
+    expectStatus(kept, 200);
+    expect(kept.data?.categoryKeys).toEqual(['food.delivery', 'groceries']);
+
+    expectStatus(await put(['no_such_category']), 400);
+    expectStatus(
+      await api.POST('/api/v1/reward-rules', { body: { ...body, name: 'Unknown key', categoryKeys: ['no_such_category'] } }),
+      400
+    );
+
+    const cleared = await put([]);
+    expectStatus(cleared, 200);
+    expect(cleared.data?.categoryKeys).toEqual([]);
   });
 
   test('reward rule tenancy and 401 unauthenticated', async ({ api, request }) => {

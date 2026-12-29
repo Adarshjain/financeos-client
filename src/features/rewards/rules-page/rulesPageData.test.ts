@@ -12,6 +12,7 @@ vi.mock('@/lib/api/server', () => ({ serverApi: { GET: (...a: unknown[]) => GET(
 const api = vi.hoisted(() => ({
   accounts: vi.fn(),
   categories: vi.fn(),
+  categoryList: vi.fn(),
   rules: vi.fn(),
   caps: vi.fn(),
   milestones: vi.fn(),
@@ -29,11 +30,13 @@ vi.mock('@/lib/apiClient', () => ({
     getReport: (id: string, from: string, to: string) => api.report(id, from, to),
   },
 }));
+vi.mock('@/lib/categoryList.server', () => ({ fetchCategoryList: () => api.categoryList() }));
 let qc: QueryClient;
 vi.mock('@/lib/query', async (orig) => ({ ...(await orig<typeof import('@/lib/query')>()), getQueryClient: () => qc }));
 vi.mock('@/features/shell/loadHelpers', () => ({
   loaded: (p: Promise<unknown>) => p.then((data) => ({ ok: true, data }), () => ({ ok: false, reference: 'req-1' })),
   signInIfPrefetchFailed: vi.fn(),
+  orNull: (p: Promise<unknown>) => p.catch(() => null),
 }));
 
 /** The loaded data, or null when the load failed. */
@@ -51,6 +54,7 @@ beforeEach(() => {
   qc = new QueryClient();
   api.accounts.mockResolvedValue([card('a', 'HDFC', { anniversaryDate: '2024-03-15' } as Partial<Account>), card('b', 'Amex')]);
   api.categories.mockResolvedValue([{ id: 'k', name: 'Dining' }]);
+  api.categoryList.mockResolvedValue([{ key: 'food', name: 'Food' }]);
   api.rules.mockResolvedValue([]);
   api.caps.mockResolvedValue([]);
   api.milestones.mockResolvedValue([]);
@@ -74,6 +78,19 @@ describe('loadRulesPageData', () => {
       expect(qc.getQueryData(key)).toBeDefined();
     }
     expect(data?.state.queries.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('hydrates the fixed category list', async () => {
+    const data = await loadRulesPageData(undefined, '2026-10-24');
+    expect(qc.getQueryData(keys.categoryList.all)).toEqual([{ key: 'food', name: 'Food' }]);
+    expect(data?.state.queries.map((q) => q.queryKey)).toContainEqual(keys.categoryList.all);
+  });
+
+  it('still loads the page, and keeps no list, when the category list fails', async () => {
+    api.categoryList.mockRejectedValue(new Error('down'));
+    const data = await loadRulesPageData(undefined, '2026-10-24');
+    expect(data?.accountId).toBe('a');
+    expect(qc.getQueryState(keys.categoryList.all)).toBeUndefined();
   });
 
   it('picks the card the address asks for, and falls back when it is not one of them', async () => {

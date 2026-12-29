@@ -1,7 +1,10 @@
 import { type RewardsWindow,rewardsWindowFor } from '@/features/accounts/detail/overview/rewardsWindowModel';
+import { orNull } from '@/features/shell/loadHelpers';
 import type { Account } from '@/lib/account.types';
 import { serverApi } from '@/lib/api/server';
 import { rewardsApi } from '@/lib/apiClient';
+import { fetchCategoryList } from '@/lib/categoryList.server';
+import type { CategoryDef } from '@/lib/categoryList.types';
 import { accountAnniversaryDate, type PagedRewardLines, type RewardReport, type RewardRule } from '@/lib/rewards.types';
 
 import { clampedPage, parseRewardsQuery, type RewardsQuery } from './rewardsModel';
@@ -14,6 +17,8 @@ export interface RewardsTabData {
   rules: RewardRule[] | null;
   lines: PagedRewardLines | null;
   query: RewardsQuery;
+  /** The fixed category list, loaded only when a rule names one; null or absent otherwise, or when it failed. */
+  categoryList?: CategoryDef[] | null;
 }
 
 export type RewardsSearchParams = {
@@ -38,6 +43,10 @@ export async function loadRewardsTabData(
 ): Promise<RewardsTabData> {
   const accountId = account.id;
   const rulesPending = Promise.allSettled([rewardsApi.listRules(accountId)]);
+  // Follows the rule list only, so it runs beside the report and the lines.
+  const categoryListPending = rulesPending.then(([r]) =>
+    ok(r)?.some((rule) => rule.categoryKeys?.length) ? orNull(fetchCategoryList()) : null
+  );
   const anniversary = accountAnniversaryDate(account);
   // The period is read from the address before the first fetch, so a chosen period never loads twice.
   const asked = parseRewardsQuery(params, []);
@@ -86,5 +95,5 @@ export async function loadRewardsTabData(
     query = { ...query, page: last };
     lines = ok((await Promise.allSettled([fetchLines(last)]))[0]);
   }
-  return { window, report: ok((await reportPending)[0]), rules, lines, query };
+  return { window, report: ok((await reportPending)[0]), rules, lines, query, categoryList: await categoryListPending };
 }

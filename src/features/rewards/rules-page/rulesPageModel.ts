@@ -1,5 +1,7 @@
 import { capTone, milestonePace } from '@/features/accounts/detail/rewards/rewardsModel';
 import { accrualSummary } from '@/features/rewards/rules/manager/managerModel';
+import { ruleCategoryName } from '@/features/rewards/rules/ruleCategories';
+import type { CategoryDef } from '@/lib/categoryList.types';
 import { formatDateRangeCompressed } from '@/lib/date-range';
 import { formatCount, formatDate, formatMoney, formatPercent } from '@/lib/format';
 import type { RewardCapBucket, RewardReport, RewardRule, RewardType } from '@/lib/rewards.types';
@@ -89,11 +91,14 @@ const CAP_NOUN: Record<string, string> = {
 };
 
 /** "5 MCCs", "Food & dining", "everything else": what the rule applies to, as the board words it. */
-export function appliesTo(rule: RewardRule): string {
+export function appliesTo(rule: RewardRule, categoryList: readonly CategoryDef[] = []): string {
   const parts: string[] = [];
   const mccs = rule.mccs ?? [];
-  const categories = rule.categories ?? [];
-  if (categories.length > 0) parts.push(categories.map((c) => c.name).join(', '));
+  const categories = [
+    ...(rule.categoryKeys ?? []).map((k) => ruleCategoryName(categoryList, k)),
+    ...(rule.categories ?? []).map((c) => c.name),
+  ];
+  if (categories.length > 0) parts.push(categories.join(', '));
   if (mccs.length > 0) parts.push(mccs.length > 2 ? `${mccs.length} MCCs` : `MCC ${mccs.join(' ')}`);
   if (rule.merchantPattern) parts.push(`"${rule.merchantPattern}"`);
   if (rule.channels?.length) parts.push(rule.channels.join('/').toLowerCase());
@@ -114,8 +119,8 @@ export function capWords(rule: RewardRule): string | null {
 }
 
 /** The phone row's second line: earns · applies to · cap. Stacking, dates and earnings are on the row already. */
-export function ruleSubtitle(rule: RewardRule): string {
-  const parts = [accrualSummary(rule), appliesTo(rule), capWords(rule)];
+export function ruleSubtitle(rule: RewardRule, categoryList: readonly CategoryDef[] = []): string {
+  const parts = [accrualSummary(rule), appliesTo(rule, categoryList), capWords(rule)];
   if (rule.perTxnCap != null) parts.push(`max ${rule.perTxnCap} / transaction`);
   return parts.filter(Boolean).join(' · ');
 }

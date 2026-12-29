@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { makeApi } from '../fixtures/api';
 import type { CreatedUser } from '../fixtures/auth';
@@ -221,6 +221,83 @@ test.describe('/ds Rewards, desktop 1440px (@ui)', () => {
 
     await page.goto(`/rewards/cards/${bank.id}`);
     await expect(page.getByText(/Some anniversary-year windows fell back to calendar years/)).toBeVisible({ timeout: 45_000 });
+  });
+
+  test('rules: fixed categories and tags are picked, saved, tested, cloned and named on the card page', async ({ page }) => {
+    test.slow();
+    const api = makeApi(currentUser.cookie);
+    const { account: card } = await createRewardCard(api, { name: 'Ds Pick Card', anniversaryDate: anniversary() });
+    await createCategory(api, 'Ds Pick Tag');
+    const picked = ['Food', 'Groceries · Dairy'];
+    const applies = 'Food, Groceries · Dairy, Ds Pick Tag';
+    const combobox = (dialog: Locator, name: RegExp) => dialog.getByRole('combobox', { name }).first();
+    const option = (name: string) => page.getByRole('option', { name, exact: true });
+    const pick = async (dialog: Locator, label: RegExp, names: string[]) => {
+      await combobox(dialog, label).click();
+      for (const name of names) await option(name).click();
+      await page.getByRole('button', { name: 'Done', exact: true }).click();
+    };
+    const expectSaved = async (dialog: Locator) => {
+      for (const [label, names] of [[/^Categories/, picked], [/^Tags/, ['Ds Pick Tag']]] as const) {
+        await combobox(dialog, label).click();
+        await expect(page.getByRole('option', { selected: true })).toHaveText([...names]);
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
+      }
+    };
+
+    await page.goto(`/rewards/rules?account=${card.id}`);
+    await expect(page.getByText('No reward rules on this account yet')).toBeVisible({ timeout: 45_000 });
+    await page.getByRole('button', { name: 'Add rule', exact: true }).first().click();
+    const create = page.getByRole('dialog', { name: /Add rule/ });
+    await create.getByRole('textbox', { name: 'Name', exact: true }).fill('Ds Pick Rule');
+    await create.getByLabel('Rate %').fill('5');
+    await pick(create, /^Categories/, picked);
+    await pick(create, /^Tags/, ['Ds Pick Tag']);
+    await create.getByRole('button', { name: 'Save & recompute' }).click();
+    await expect(toast(page, 'Rule created')).toBeVisible();
+    await expect(create).toHaveCount(0);
+    // The phone line of each row repeats the words in the page, hidden at this width.
+    const appliesCells = page.getByText(applies).filter({ visible: true });
+    await expect(appliesCells).toHaveCount(1);
+
+    // Reopened, both selects show what was saved.
+    await page.getByText('Ds Pick Rule', { exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    const edit = page.getByRole('dialog', { name: /Edit rule/ });
+    await expect(edit).toBeVisible();
+    await expectSaved(edit);
+
+    // The tester: a sub-category of a named category matches, a category the rule does not name does not.
+    await edit.getByRole('button', { name: /Test this rule/ }).click();
+    await edit.getByRole('textbox', { name: /^Amount/ }).fill('1000');
+    await combobox(edit, /^Category/).click();
+    await option('Food · Delivery').click();
+    await expect(edit.getByText(/^Matches/)).toBeVisible();
+    await combobox(edit, /^Category/).click();
+    await option('Shopping').click();
+    await expect(edit.getByText(/^No match/)).toBeVisible();
+    await edit.getByRole('button', { name: 'Cancel' }).click();
+    await expect(edit).toHaveCount(0);
+
+    await page.getByText('Ds Pick Rule', { exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Clone', exact: true }).click();
+    const clone = page.getByRole('dialog', { name: /Add rule/ });
+    await expect(clone).toBeVisible();
+    await expectSaved(clone);
+    await clone.getByRole('textbox', { name: 'Name', exact: true }).fill('Ds Pick Copy');
+    await clone.getByRole('button', { name: 'Save & recompute' }).click();
+    await expect(toast(page, 'Rule created')).toBeVisible();
+    await expect(clone).toHaveCount(0);
+    await expect(page.getByText('Ds Pick Copy', { exact: true })).toBeVisible();
+    await expect(appliesCells).toHaveCount(2);
+
+    await page.goto(`/accounts/${card.id}/rewards`);
+    await expect(page.getByText('Rules on this account')).toBeVisible({ timeout: 45_000 });
+    for (const name of ['Ds Pick Rule', 'Ds Pick Copy']) {
+      const line = page.getByRole('button', { name: new RegExp(`^${name}`) });
+      await expect(line).toContainText(`${applies} · 5%`);
+      await expect(line).not.toContainText('everything else');
+    }
   });
 
   test('rules: card switch, + opens Add rule, create, edit, clone, End & clone, delete with toasts', async ({ page }) => {

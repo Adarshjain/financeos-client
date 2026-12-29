@@ -21,6 +21,7 @@ import { useEndDateAndClone } from '@/features/rewards/rules/useEndDateAndClone'
 import { formatDateRange } from '@/lib/date-range';
 import { useLazyDialog } from '@/lib/lazy/useLazyDialog';
 import { useAccounts } from '@/lib/query/hooks/useAccounts';
+import { useCategoryList } from '@/lib/query/hooks/useCategoryList';
 import { useTags } from '@/lib/query/hooks/useTags';
 import type { RewardRule } from '@/lib/rewards.types';
 import { AccountType } from '@/lib/types';
@@ -138,6 +139,7 @@ export function RulesSection({ accountId, today, usage }: RulesSectionProps) {
   const bucketsQuery = useRewardCapBuckets(accountId);
   const capBuckets = bucketsQuery.data ?? [];
   const categories = useTags().data ?? [];
+  const { list: categoryList } = useCategoryList();
   const account = useAccounts().data?.find((a) => a.id === accountId);
   const defaultRewardType = useRewardAccountConfig(accountId).data?.defaultRewardType ?? 'CASH';
   const remove = useDeleteRewardRule();
@@ -179,10 +181,10 @@ export function RulesSection({ accountId, today, usage }: RulesSectionProps) {
         .filter(Boolean)
         .join(' · '),
       earns: accrualSummary(rule),
-      applies: appliesTo(rule),
+      applies: appliesTo(rule, categoryList),
       cap: [capWords(rule), rule.perTxnCap != null ? `max ${rule.perTxnCap} / transaction` : null].filter(Boolean).join(' · ') || '—',
       year,
-      phoneSub: ruleSubtitle(rule),
+      phoneSub: ruleSubtitle(rule, categoryList),
     };
   });
 
@@ -242,6 +244,7 @@ export function RulesSection({ accountId, today, usage }: RulesSectionProps) {
           rule={open.mode === 'edit' ? open.rule : undefined}
           cloneFrom={open.mode === 'clone' ? open.rule : undefined}
           categories={categories}
+          categoryList={categoryList}
           capBuckets={capBuckets}
           capBucketsLoading={bucketsQuery.isLoading}
           cardholders={cardholders}

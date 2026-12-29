@@ -27833,6 +27833,10 @@ components:
           items:
             type: string
             format: uuid
+        categoryKeys:
+          type: array
+          items:
+            type: string
         channels:
           type: array
           items:
@@ -27974,6 +27978,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TagResponse"
+        categoryKeys:
+          type: array
+          items:
+            type: string
         channels:
           type: array
           items:
@@ -28135,6 +28143,7 @@ components:
       - accountId
       - accrualType
       - categories
+      - categoryKeys
       - channels
       - counterScope
       - createdAt

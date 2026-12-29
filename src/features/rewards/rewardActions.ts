@@ -35,6 +35,7 @@ function ruleBody(body: RewardRuleRequest): Schemas['RewardRuleRequest'] {
     activeFrom: body.activeFrom ?? undefined,
     activeTo: body.activeTo ?? undefined,
     categoryIds: body.categoryIds,
+    categoryKeys: body.categoryKeys,
     mccs: body.mccs,
     channels: body.channels,
     daysOfWeek: body.daysOfWeek,

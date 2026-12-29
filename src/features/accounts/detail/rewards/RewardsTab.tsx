@@ -62,7 +62,7 @@ export function RewardsTab({
   const preset = query.period;
   const kpis = buildKpis(report);
   const gross = kpis.find((k) => k.key === 'gross') ?? kpis[0];
-  const ruleRows = ruleLines(rules, report);
+  const ruleRows = ruleLines(rules, report, data.categoryList ?? []);
   const extras = Object.fromEntries(ruleRows.map((r) => [r.id, ruleExtras(r.id, rules, report)]));
   const completed = completedMilestones(report.milestones);
   const holders = cardholderRows(report);

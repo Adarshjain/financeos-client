@@ -1,10 +1,11 @@
 import { dehydrate,type DehydratedState } from '@tanstack/react-query';
 
 import { rewardsWindowFor } from '@/features/accounts/detail/overview/rewardsWindowModel';
-import { type Loaded, loaded, signInIfPrefetchFailed } from '@/features/shell/loadHelpers';
+import { type Loaded, loaded, orNull, signInIfPrefetchFailed } from '@/features/shell/loadHelpers';
 import { first, type SearchParamsRecord } from '@/features/shell/searchParams';
 import { serverApi } from '@/lib/api/server';
 import { accountsApi, rewardsApi,tagsApi } from '@/lib/apiClient';
+import { fetchCategoryList } from '@/lib/categoryList.server';
 import { getQueryClient, keys } from '@/lib/query';
 import { accountAnniversaryDate, pickRewardsAccount, rewardEligibleAccounts } from '@/lib/rewards.types';
 
@@ -24,7 +25,7 @@ export function parseRulesUrl(params: SearchParamsRecord): { account: string | u
 }
 
 /**
- * Everything the Earning rules page needs, loaded before the first render: the accounts and categories, the chosen card's
+ * Everything the Earning rules page needs, loaded before the first render: the accounts, tags and category list, the chosen card's
  * rules, caps, milestones and config (hydrated, so nothing loads twice), and its reward-year report for the usage bars.
  * Not ok (with the request reference) when the accounts could not load.
  */
@@ -32,9 +33,10 @@ export async function loadRulesPageData(
   requested: string | string[] | undefined,
   today: string
 ): Promise<Loaded<RulesPageData>> {
-  const [accountsResult, categories] = await Promise.all([
+  const [accountsResult, categories, categoryList] = await Promise.all([
     loaded(accountsApi.list()),
     tagsApi.list().catch(() => []),
+    orNull(fetchCategoryList()),
   ]);
   if (!accountsResult.ok) return accountsResult;
   const accounts = accountsResult.data;
@@ -44,6 +46,8 @@ export async function loadRulesPageData(
   const qc = getQueryClient();
   qc.setQueryData(keys.accounts.list(), accounts);
   qc.setQueryData(keys.tags.list(), categories);
+  // Only a list that loaded: the query never goes stale, so a stand-in would stay for the session.
+  if (categoryList) qc.setQueryData(keys.categoryList.all, categoryList);
   if (!account) return { ok: true, data: { accountId, state: dehydrate(qc), usage: null } };
 
   // The card's own reward year (as its rewards page reports it) decides the report's window, so the totals and then the
